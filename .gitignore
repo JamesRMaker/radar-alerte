@@ -10,3 +10,7 @@ anglais/android/local.properties
 anglais/android/.gradle/
 anglais/android/build/
 anglais/android/app/build/
+cultive/android/local.properties
+cultive/android/.gradle/
+cultive/android/build/
+cultive/android/app/build/
