@@ -26,7 +26,7 @@ final class Sound {
     private static MediaPlayer player;
 
     /** Sons enregistrés (fichiers dans l'appli), joués en boucle. */
-    static boolean isFile(String k) { return "video".equals(k); }
+    static boolean isFile(String k) { return "video".equals(k) || "ecouteurs".equals(k); }
 
     static void init(Context c) { if (app == null) app = c.getApplicationContext(); }
 
