@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="BlockTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/vert_fonce</item>
+        <item name="android:statusBarColor">@color/vert_fonce</item>
+        <item name="android:navigationBarColor">@color/vert_fonce</item>
+    </style>
+</resources>
