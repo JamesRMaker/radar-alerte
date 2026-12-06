@@ -43,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p cultive/android/app/libs
-          gh release download v0.8.0-appremote_v2.1.0-auth -R spotify/android-sdk -p "spotify-app-remote*.aar" -p "spotify-auth*.aar" -D cultive/android/app/libs --clobber
+          gh release download v0.8.0-appremote_v2.1.0-auth -R spotify/android-sdk -p "spotify-app-remote*.aar" -p "spotify-auth-release-*.aar" -D cultive/android/app/libs --clobber
           ls -la cultive/android/app/libs
 
       - name: Compilation de l'APK
