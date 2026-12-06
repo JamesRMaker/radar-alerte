@@ -53,7 +53,7 @@
         android:paddingTop="10dp"
         android:paddingEnd="14dp"
         android:paddingBottom="10dp"
-        android:text="▶ 2 min"
+        android:text="▶ Lancer"
         android:textColor="#1E3A2C"
         android:textSize="14sp"
         android:textStyle="bold" />

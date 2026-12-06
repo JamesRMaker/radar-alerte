@@ -61,7 +61,7 @@ public class SessionService extends Service {
         long end = Store.end(this);
         Notification n = new Notification.Builder(this, CH_SESSION)
             .setSmallIcon(R.drawable.ic_launcher_fg)
-            .setContentTitle("Session en cours 🌱")
+            .setContentTitle(Store.isTest(this) ? "Session test 🧪" : "Session en cours 🌱")
             .setContentText(Store.plantName(this) + " pousse… Ne lâche rien.")
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
@@ -99,7 +99,7 @@ public class SessionService extends Service {
             } catch (Exception ignored) { }
             Notification n = new Notification.Builder(this, CH_DONE)
                 .setSmallIcon(R.drawable.ic_launcher_fg)
-                .setContentTitle("Session terminée ! 🌸")
+                .setContentTitle(Store.isTest(this) ? "Session test terminée 🧪" : "Session terminée ! 🌸")
                 .setContentText(Store.plantName(this) + " a fleuri. Viens la mettre dans ton jardin.")
                 .setAutoCancel(true)
                 .setContentIntent(openApp())

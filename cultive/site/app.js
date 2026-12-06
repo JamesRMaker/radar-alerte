@@ -7,7 +7,7 @@ const B = window.Cultive || (function mock() {
   return {
     getSession: () => JSON.stringify(Object.assign({ now: Date.now(), attempts: 0 }, s,
       s.status === "running" && Date.now() >= s.end ? { status: "done" } : {})),
-    startSession: (m, id, name, prior) => { s = { status: "running", start: Date.now(), end: Date.now() + m * 60000, minutes: m, plantId: id, plantName: name, prior, attempts: 0 }; return true; },
+    startSession: (m, id, name, prior, test) => { s = { status: "running", start: Date.now(), end: Date.now() + m * 60000, minutes: m, plantId: id, plantName: name, prior, attempts: 0, test }; return true; },
     ackSession: () => { s = { status: "none" }; },
     abandon: () => { s.status = "abandoned"; s.stopped = Date.now(); return "ok"; },
     sendSms: () => "ok",
@@ -25,13 +25,14 @@ const B = window.Cultive || (function mock() {
 // ═════════════════════════ État ═════════════════════════
 const KEY = "cultive.v1";
 const ABANDON_PHRASE = "J'abandonne ma session et je laisse mourir ma plante.";
-const DURATIONS = [15, 25, 45, 60, 90, 120];
+const DURATIONS = [30, 45, 60, 90, 120, 240, 360, 480];
+const TEST_MIN = 2;
 const SOUNDS = [["aucun", "🔇", "Silence"], ["pluie", "🌧️", "Pluie"], ["vagues", "🌊", "Vagues"],
   ["feu", "🔥", "Feu de bois"], ["foret", "🌲", "Forêt"], ["brun", "🟤", "Bruit brun"], ["video", "🎧", "Mon bruit blanc"]];
 
 function defaults() {
   return { sessions: [], garden: [], witness: { name: "Maman", phone: "" }, sound: "pluie", volume: 0.6,
-    duration: 25, chain: null, badges: {}, onboarded: false, record: 0 };
+    duration: 30, chain: null, badges: {}, onboarded: false, record: 0 };
 }
 let S = (() => {
   try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || "{}")); }
@@ -121,7 +122,7 @@ function levelInfo(xp) {
 
 const BADGES = [
   ["premiere", "🌱", "Première pousse", "Terminer une première session", st => st.ok >= 1],
-  ["deux_min", "⏱️", "Le plus dur est fait", "Lancer « 2 minutes » puis continuer", () => S.sessions.some(s => s.ok && s.prior === 2)],
+  ["h4", "🌳", "Longue haleine", "Une session de 4 h", st => st.longest >= 240],
   ["serie3", "🔥", "Sur sa lancée", "3 jours de suite", st => st.bestStreak >= 3],
   ["serie7", "📅", "Une semaine entière", "7 jours de suite", st => st.bestStreak >= 7],
   ["serie30", "🏆", "Un mois sans lâcher", "30 jours de suite", st => st.bestStreak >= 30],
@@ -213,12 +214,12 @@ function viewHome() {
   const hello = h < 5 ? "Bonne nuit" : h < 18 ? "Bonjour" : "Bonsoir";
   const dur = S.duration;
   const np = nextPlant(dur);
-  const chainOk = S.chain && Date.now() - S.chain.t < 45 * 60000;
   const earned = Math.floor(st.today / 2);
   let hint = "";
   if (np.locked && np.locked.tier > maxTierFor(dur)) {
-    hint = `<div class="hint">🔒 Prochaine nouvelle plante : <b>${TIERS[np.locked.tier].nom}</b>. Choisis au moins <b>${TIERS[np.locked.tier].min} min</b> pour la débloquer.</div>`;
+    hint = `<div class="hint">🔒 Prochaine nouvelle plante : <b>${TIERS[np.locked.tier].nom}</b>. Choisis au moins <b>${fmtMin(TIERS[np.locked.tier].min)}</b> pour la débloquer.</div>`;
   }
+  if (dur < TIERS[1].min) hint = `<div class="hint">⚠️ Moins de ${fmtMin(TIERS[1].min)} : aucune plante ne poussera pendant cette session.</div>`;
   const recordPct = st.record ? Math.min(100, st.week / st.record * 100) : (st.week ? 100 : 0);
   return `<div class="page">
     <div class="top">
@@ -226,9 +227,7 @@ function viewHome() {
       <div class="pills"><span class="pill fire">🔥 ${st.streak}</span><span class="pill">⭐ ${st.lv.L}</span></div>
     </div>
     ${quoteCard()}
-    ${chainOk ? `<div class="card" style="border:2px solid var(--amber)"><div class="row"><div class="grow"><b>Ta pousse t'attend 🌱</b>
-      <div class="small muted">Tu as fait 2 minutes. Continue pour qu'elle fleurisse !</div></div>
-      <button class="chip on" id="contChain">Continuer</button></div></div>` : ""}
+
     <div class="card">
       <div class="next">
         <div class="pic">${drawPlant(np.plant, 1, 0)}</div>
@@ -247,7 +246,7 @@ function viewHome() {
       <div class="chips" id="snds">${SOUNDS.map(([k, e, n]) => `<button class="chip sm ${k === S.sound ? "on" : ""}" data-k="${k}">${e} ${n}</button>`).join("")}</div>
       <div style="margin-top:18px">
         <button class="btn primary" id="go">▶ Lancer ${fmtMin(dur)}</button>
-        <button class="btn ghost" id="quick">⏱️ Juste 2 minutes</button>
+        <button class="btn ghost" id="quick">🧪 Session test</button>
       </div>
     </div>
     <div class="card">
@@ -271,11 +270,11 @@ function lostInfo() {
 function bindHome() {
   document.querySelectorAll("#durs [data-m]").forEach(b => b.onclick = () => { S.duration = +b.dataset.m; save(); render(); });
   $("#durOther").onclick = () => openSheet(`<div class="inner stack"><h2>Autre durée</h2>
-      <input class="field" id="customMin" type="number" inputmode="numeric" min="15" max="300" placeholder="Minutes (15 à 300)" value="${DURATIONS.includes(S.duration) ? "" : S.duration}">
+      <input class="field" id="customMin" type="number" inputmode="numeric" min="10" max="600" placeholder="Minutes (10 à 600)" value="${DURATIONS.includes(S.duration) ? "" : S.duration}">
       <button class="btn primary" id="okMin">Valider</button></div>`, () => {
     $("#okMin").onclick = () => {
       const m = Math.round(+$("#customMin").value);
-      if (!(m >= 15 && m <= 300)) { toast("Entre 15 et 300 minutes"); return; }
+      if (!(m >= 10 && m <= 600)) { toast("Entre 10 et 600 minutes"); return; }
       S.duration = m; save(); closeSheet(); render();
     };
     setTimeout(() => $("#customMin").focus(), 300);
@@ -288,8 +287,7 @@ function bindHome() {
     else B.stopPreview();
   });
   $("#go").onclick = () => startSession(S.duration, false);
-  $("#quick").onclick = () => startSession(2, false);
-  const c = $("#contChain"); if (c) c.onclick = () => showContinue();
+  $("#quick").onclick = () => startSession(TEST_MIN, false, true);
   const li = lostInfo(), st = stats();
   if (li.ok) {
     const lost = Math.round(li.lostMs / 60000), earned = Math.floor(st.today / 2);
@@ -317,8 +315,8 @@ function missingForSession() {
   return miss;
 }
 
-function startSession(minutes, isContinue) {
-  const miss = missingForSession();
+function startSession(minutes, isContinue, test) {
+  const miss = test ? [] : missingForSession();
   if (miss.length) { showMissing(miss); return; }
   const p = perms();
   if (!p.notif) B.requestNotif();
@@ -328,10 +326,10 @@ function startSession(minutes, isContinue) {
     plant = nextPlant(prior + minutes).plant;
   } else {
     S.chain = null;
-    plant = nextPlant(Math.max(minutes, 15)).plant;
+    plant = nextPlant(test ? S.duration : minutes).plant;
   }
   B.setSound(S.sound, S.volume);
-  if (!B.startSession(minutes, plant.id, plant.nom, prior)) { toast("Une session est déjà en cours"); }
+  if (!B.startSession(minutes, plant.id, plant.nom, prior, !!test)) { toast("Une session est déjà en cours"); }
   save();
   B.vibrate(60);
   showSession();
@@ -354,7 +352,7 @@ function showSession() {
   document.body.classList.add("immersive");
   const v = $("#view");
   v.innerHTML = `<div class="session">
-      <div class="head"><span id="sTier"></span><div class="pname" id="sName"></div><div class="platin" id="sLatin"></div></div>
+      <div id="sTest"></div><div class="head"><span id="sTier"></span><div class="pname" id="sName"></div><div class="platin" id="sLatin"></div></div>
       <div class="stage" id="sStage"></div>
       <div class="sub" id="sStageName"></div>
       <div class="time" id="sTime">--:--</div>
@@ -389,6 +387,8 @@ function tick() {
   const g = Math.min(1, doneMs / total);
   const wilt = Math.min(.6, (s.attempts || 0) * .12);
   $("#sTier").innerHTML = tierTag(plant.tier);
+  $("#sTest").innerHTML = s.test ? `<div class="testband">🧪 Session test · rien n'est bloqué ni compté</div>` : "";
+  $("#sQuit").textContent = s.test ? "Arrêter la session test" : "Abandonner…";
   $("#sName").textContent = plant.nom;
   $("#sLatin").textContent = plant.latin;
   $("#sTime").textContent = fmtClock(s.end - now);
@@ -402,6 +402,15 @@ function tick() {
 
 function showAbandon() {
   const w = S.witness;
+  if (session().test) {
+    openSheet(`<div class="inner stack"><h2>Arrêter la session test ?</h2>
+      <p class="muted" style="margin:0">C'est une session test : pas de SMS, rien n'est compté.</p>
+      <button class="btn danger" id="tStop">Arrêter</button><button class="btn ghost" id="tNo">Continuer</button></div>`, () => {
+      $("#tNo").onclick = closeSheet;
+      $("#tStop").onclick = () => { B.abandon("", ""); closeSheet(); render(); };
+    });
+    return;
+  }
   openSheet(`<div class="inner stack">
     <h2>Abandonner ?</h2>
     <p class="muted" style="margin:0">Ta plante va faner, ta session ne comptera pas, et <b>${esc(w.name || "ton témoin")}</b> recevra un SMS.</p>
@@ -431,6 +440,12 @@ function finishSession(s) {
   const already = S.sessions.some(x => x.start === s.start);
   const plant = PLANT_BY_ID[s.plantId] || PLANTS[0];
   if (already) { B.ackSession(); render(); return; }
+  if (s.test) {                                   // session test : rien n'est enregistré
+    B.ackSession();
+    if (s.status === "done") showTestResult(plant);
+    else { toast("Session test arrêtée"); render(); }
+    return;
+  }
   const ok = s.status === "done";
   const doneMin = ok ? s.minutes : Math.max(0, Math.floor(((s.stopped || Date.now()) - s.start) / 60000));
   const lvBefore = stats().lv.L;
@@ -442,9 +457,7 @@ function finishSession(s) {
   if (!ok) {
     S.garden.push({ id: plant.id, t: Date.now(), dead: true });
     S.chain = null; kind = "dead";
-  } else if (s.minutes === 2 && !s.prior) {
-    S.chain = { prior: 2, t: Date.now() }; kind = "quick";
-  } else if (total >= 15) {
+  } else if (total >= TIERS[1].min) {
     S.garden.push({ id: plant.id, t: Date.now(), dead: false, min: total });
     S.chain = null; kind = owned ? "again" : "new";
   } else { S.chain = null; kind = "short"; }
@@ -453,22 +466,7 @@ function finishSession(s) {
   save();
   B.ackSession();
   const sms = S._smsResult; delete S._smsResult;
-  if (kind === "quick") { showContinue(true); }
-  else showResult(kind, plant, total, fresh, lvAfter > lvBefore ? lvAfter : 0, sms);
-}
-
-function showContinue(fromEnd) {
-  document.body.classList.add("immersive");
-  B.vibrate(120);
-  const sp = nextPlant(15).plant;
-  $("#view").innerHTML = `<div class="session result" style="justify-content:center">
-    <div class="stage">${drawPlant(sp, .22, 0)}</div>
-    <div class="big">${fromEnd ? "2 minutes, bravo !" : "Ta pousse t'attend"}</div>
-    <p style="opacity:.85;margin:0 0 18px">Le plus dur est fait : tu as commencé.<br>On continue pour la faire fleurir ?</p>
-    <div class="chips" style="justify-content:center;margin-bottom:18px">${[15, 25, 45, 60].map(m => `<button class="chip" style="background:#F4F1E8;color:var(--deep)" data-m="${m}">+ ${fmtMin(m)}</button>`).join("")}</div>
-    <button class="btn light" id="stopHere">Je m'arrête là</button></div>`;
-  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => startSession(+b.dataset.m, true));
-  $("#stopHere").onclick = () => { S.chain = null; save(); toast("Pas de plante cette fois : il faut au moins 15 minutes."); setTab("home"); };
+  showResult(kind, plant, total, fresh, lvAfter > lvBefore ? lvAfter : 0, sms);
 }
 
 function burst() {
@@ -483,6 +481,20 @@ function burst() {
   document.body.appendChild(d); setTimeout(() => d.remove(), 4000);
 }
 
+function showTestResult(plant) {
+  document.body.classList.add("immersive");
+  B.vibrate(200);
+  setTimeout(burst, 150);
+  $("#view").innerHTML = `<div class="session result" style="justify-content:center">
+    <div class="testband">🧪 Session test</div>
+    <div>${tierTag(plant.tier)}</div>
+    <div class="stage">${drawPlant(plant, 1, 0, { glow: true })}</div>
+    <div class="big">${esc(plant.nom)} a fleuri !</div>
+    <p style="opacity:.85;margin:0 0 14px">C'était une session test : rien n'a été ajouté au jardin ni aux statistiques.</p>
+    <button class="btn light" id="rHome">Retour</button></div>`;
+  $("#rHome").onclick = () => setTab("home");
+}
+
 function showResult(kind, plant, total, fresh, newLevel, sms) {
   document.body.classList.add("immersive");
   const w = S.witness;
@@ -493,7 +505,7 @@ function showResult(kind, plant, total, fresh, newLevel, sms) {
       `Le SMS à ${esc(w.name)} n'a pas pu partir (${esc(sms || "?")}). Vérifie les réglages.`;
     art = drawPlant(plant, .8, 1, { dead: true });
   } else if (kind === "short") {
-    title = "Session terminée"; text = `${fmtMin(total)} de travail. Il faut 15 minutes pour qu'une plante fleurisse.`;
+    title = "Session terminée"; text = `${fmtMin(total)} de travail. Il faut ${fmtMin(TIERS[1].min)} pour qu'une plante fleurisse.`;
     art = drawPlant(plant, .4, 0);
   } else {
     title = kind === "new" ? `${plant.nom} a fleuri !` : `${plant.nom} a refleuri !`;
@@ -532,7 +544,7 @@ function viewGarden() {
     const list = PLANTS.filter(p => p.tier === t);
     const got = list.filter(p => counts[p.id]).length;
     html += `<div class="tier-head"><div class="t"><span class="dot" style="background:${TIERS[t].couleur}"></span>${TIERS[t].nom}s</div>
-      <span class="small muted">${got} / ${list.length} · sessions de ${TIERS[t].min} min et +</span></div><div class="grid">`;
+      <span class="small muted">${got} / ${list.length} · sessions de ${fmtMin(TIERS[t].min)} et +</span></div><div class="grid">`;
     for (const p of list) {
       const n = counts[p.id] || 0;
       html += `<button class="tile ${n ? "" : "locked"}" data-id="${p.id}">${n > 1 ? `<span class="x">×${n}</span>` : ""}
@@ -560,7 +572,7 @@ function openFiche(id) {
   if (!mine.length) {
     openSheet(`<div class="fiche-hero">${mysterySvg()}</div>
       <div class="inner center stack"><h2>Plante encore inconnue</h2>${tierTag(p.tier)}
-      <p class="muted">Fais pousser les plantes précédentes pour la découvrir.<br>Les plantes ${TIERS[p.tier].nom.toLowerCase()}s demandent des sessions d'au moins <b>${TIERS[p.tier].min} minutes</b>.</p></div>`);
+      <p class="muted">Fais pousser les plantes précédentes pour la découvrir.<br>Les plantes ${TIERS[p.tier].nom.toLowerCase()}s demandent des sessions d'au moins <b>${fmtMin(TIERS[p.tier].min)}</b>.</p></div>`);
     return;
   }
   const first = Math.min(...mine.map(g => g.t));
@@ -815,13 +827,10 @@ window.onResumeApp = () => {
   if (!$(".result") && !$(".session")) render();
   else if (s.status === "done" || s.status === "abandoned") render();
 };
-window.onQuick = () => {
-  if (session().status === "running") return;
-  if (!S.onboarded) return;
-  startSession(2, false);
-};
+window.onQuick = () => { };
 
 // ═════════════════════════ Démarrage ═════════════════════════
+if (S.duration < 30) S.duration = 30;
 render();
-if (S.onboarded && B.takeQuick()) setTimeout(() => window.onQuick(), 300);
+B.takeQuick();
 pushWidget();

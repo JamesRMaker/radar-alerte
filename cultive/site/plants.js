@@ -3,11 +3,11 @@
  * draw : comment la dessiner (type + couleurs).
  */
 const TIERS = {
-  1: { nom: "Commune",     couleur: "#6E8B78", min: 15 },
-  2: { nom: "Classique",   couleur: "#3E8E5E", min: 20 },
-  3: { nom: "Remarquable", couleur: "#2D7DBF", min: 30 },
-  4: { nom: "Rare",        couleur: "#8B4FC7", min: 45 },
-  5: { nom: "Légendaire",  couleur: "#C98E0E", min: 60 },
+  1: { nom: "Commune",     couleur: "#6E8B78", min: 30 },
+  2: { nom: "Classique",   couleur: "#3E8E5E", min: 120 },
+  3: { nom: "Remarquable", couleur: "#2D7DBF", min: 240 },
+  4: { nom: "Rare",        couleur: "#8B4FC7", min: 360 },
+  5: { nom: "Légendaire",  couleur: "#C98E0E", min: 480 },
 };
 
 const PLANTS = [

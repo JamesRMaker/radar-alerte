@@ -21,7 +21,7 @@ public class BlockerService extends AccessibilityService {
         if (p == null || cls == null) return;
         String pkg = p.toString();
         if (Allowed.isAllowed(this, pkg)) return;
-        if (!Store.isRunning(this)) return;
+        if (!Store.isRunning(this) || Store.isTest(this)) return;
         // Seulement les vrais écrans d'applis (pas les claviers, bulles, fenêtres système).
         try {
             getPackageManager().getActivityInfo(new ComponentName(pkg, cls.toString()), 0);

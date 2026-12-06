@@ -39,14 +39,13 @@ public class CultiveWidget extends AppWidgetProvider {
         } else {
             v.setTextViewText(R.id.w_line1, "Aujourd'hui : " + p.getString("w_today", "0 min"));
             v.setTextViewText(R.id.w_line2, p.getString("w_line2", "Cultive"));
-            v.setTextViewText(R.id.w_btn, "▶ 2 min");
+            v.setTextViewText(R.id.w_btn, "▶ Lancer");
         }
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 10, open,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         Intent quick = new Intent(c, MainActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra("quick", !Store.isRunning(c));
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(R.id.w_btn, PendingIntent.getActivity(c, 11, quick,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         m.updateAppWidget(ids, v);

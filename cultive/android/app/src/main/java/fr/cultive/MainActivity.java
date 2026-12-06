@@ -286,9 +286,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getSession() { return Store.json(MainActivity.this); }
 
         @JavascriptInterface
-        public boolean startSession(int minutes, String plantId, String plantName, int prior) {
+        public boolean startSession(int minutes, String plantId, String plantName, int prior, boolean test) {
             if (Store.isRunning(MainActivity.this)) return false;
-            Store.start(MainActivity.this, minutes, plantId, plantName, prior);
+            Store.start(MainActivity.this, minutes, plantId, plantName, prior, test);
             getSystemService(NotificationManager.class).cancel(SessionService.ID_DONE);
             SessionService.start(MainActivity.this);
             return true;

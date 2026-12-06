@@ -37,7 +37,7 @@ final class Store {
         return RUNNING.equals(status(c));
     }
 
-    static void start(Context c, int minutes, String plantId, String plantName, int priorMin) {
+    static void start(Context c, int minutes, String plantId, String plantName, int priorMin, boolean test) {
         long now = System.currentTimeMillis();
         prefs(c).edit()
             .putString("status", RUNNING)
@@ -49,6 +49,7 @@ final class Store {
             .putInt("prior", priorMin)
             .putInt("attempts", 0)
             .putLong("stopped", 0)
+            .putBoolean("test", test)
             .apply();
     }
 
@@ -71,6 +72,11 @@ final class Store {
         return prefs(c).getString("plantName", "ta plante");
     }
 
+    /** Session test : rien n'est bloqué ni compté. */
+    static boolean isTest(Context c) {
+        return prefs(c).getBoolean("test", false);
+    }
+
     static void addAttempt(Context c) {
         SharedPreferences p = prefs(c);
         p.edit().putInt("attempts", p.getInt("attempts", 0) + 1).apply();
@@ -89,6 +95,7 @@ final class Store {
             o.put("plantName", p.getString("plantName", ""));
             o.put("prior", p.getInt("prior", 0));
             o.put("attempts", p.getInt("attempts", 0));
+            o.put("test", p.getBoolean("test", false));
             o.put("now", System.currentTimeMillis());
         } catch (Exception ignored) { }
         return o.toString();
