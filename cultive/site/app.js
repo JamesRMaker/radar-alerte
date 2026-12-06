@@ -18,6 +18,11 @@ const B = window.Cultive || (function mock() {
     setSound() {}, previewSound() {}, stopPreview() {}, soundPlaying: () => false,
     updateWidget() {}, vibrate() {}, takeQuick: () => false, openApp() {},
     wiki(t) { setTimeout(() => window.onWiki(t, null), 400); },
+    spotifyConnect() { setTimeout(() => window.onSpotify("connected"), 300); },
+    spotifyPlay() { setTimeout(() => window.onSpotify("playing"), 300); },
+    spotifyPause() { setTimeout(() => window.onSpotify("paused"), 200); },
+    clipboard: () => "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=abc",
+    spotifyResolve(l) { setTimeout(() => window.onSpotifyResolved({ uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC", type: "track", title: "Morceau test", image: "" }), 300); },
     version: () => "test",
   };
 })();
@@ -27,11 +32,11 @@ const KEY = "cultive.v1";
 const ABANDON_PHRASE = "J'abandonne ma session et je laisse mourir ma plante.";
 const DURATIONS = [30, 45, 60, 90, 120, 240, 360, 480];
 const TEST_MIN = 2;
-const SOUNDS = [["aucun", "🔇", "Silence"], ["pluie", "🌧️", "Pluie"], ["vagues", "🌊", "Vagues"],
-  ["feu", "🔥", "Feu de bois"], ["foret", "🌲", "Forêt"], ["brun", "🟤", "Bruit brun"], ["video", "🎧", "Mon bruit blanc"]];
+const SOUNDS = [["aucun", "🔇", "Silence"], ["video", "🎧", "Mon bruit blanc"]];
+const MUSIC_SLOTS = 4;
 
 function defaults() {
-  return { sessions: [], garden: [], witness: { name: "Maman", phone: "" }, sound: "pluie", volume: 0.6,
+  return { sessions: [], garden: [], witness: { name: "Maman", phone: "" }, sound: "video", volume: 0.6, music: [],
     duration: 30, chain: null, badges: {}, onboarded: false, record: 0 };
 }
 let S = (() => {
@@ -244,6 +249,8 @@ function viewHome() {
         <button class="chip ${DURATIONS.includes(dur) ? "" : "on"}" id="durOther">${DURATIONS.includes(dur) ? "Autre…" : fmtMin(dur)}</button></div>
       <div class="label" style="margin-top:16px">Ambiance sonore</div>
       <div class="chips" id="snds">${SOUNDS.map(([k, e, n]) => `<button class="chip sm ${k === S.sound ? "on" : ""}" data-k="${k}">${e} ${n}</button>`).join("")}</div>
+      <div class="row between" style="margin-top:16px"><div class="label" style="margin:0">Ma musique pour les pauses</div><button class="link small" id="editMusic">Modifier</button></div>
+      <div class="musicsum">${musicList().length ? musicList().map(m => `<span>🎵 ${esc(m.title)}</span>`).join("") : `<span class="empty">Aucun morceau choisi</span>`}</div>
       <div style="margin-top:18px">
         <button class="btn primary" id="go">▶ Lancer ${fmtMin(dur)}</button>
         <button class="btn ghost" id="quick">🧪 Session test</button>
@@ -287,6 +294,7 @@ function bindHome() {
     else B.stopPreview();
   });
   $("#go").onclick = () => startSession(S.duration, false);
+  $("#editMusic").onclick = openMusicEditor;
   $("#quick").onclick = () => startSession(TEST_MIN, false, true);
   const li = lostInfo(), st = stats();
   if (li.ok) {
@@ -359,15 +367,18 @@ function showSession() {
       <div class="bar"><i id="sBar" style="width:0%"></i></div>
       <div class="sub" id="sEnd"></div>
       <div class="tempt" id="sTempt"></div>
-      <div class="chips sounds" id="sSnds">${SOUNDS.map(([k, e]) => `<button class="chip sm ${k === S.sound ? "on" : ""}" data-k="${k}">${e}</button>`).join("")}</div>
+      <div class="chips sounds" id="sSnds">${SOUNDS.map(([k, e, n]) => `<button class="chip sm ${k === S.sound && musicIdx < 0 ? "on" : ""}" data-k="${k}">${e} ${n}</button>`).join("")}</div>
+      <div class="music" id="sMusic">${musicButtons()}</div>
       <div class="apps"><button class="btn light" data-app="com.anthropic.claude">Claude</button><button class="btn light" data-app="com.android.chrome">Chrome</button></div>
       <div class="squote">« ${esc(quoteOfDay()[0])} »</div>
       <button class="quit" id="sQuit">Abandonner…</button>
     </div>`;
   document.querySelectorAll("#sSnds [data-k]").forEach(b => b.onclick = () => {
+    if (musicIdx >= 0) { B.spotifyPause(); musicIdx = -1; refreshMusicButtons(); }
     S.sound = b.dataset.k; save(); B.setSound(S.sound, S.volume);
     document.querySelectorAll("#sSnds .chip").forEach(c => c.classList.toggle("on", c === b));
   });
+  bindMusicButtons();
   document.querySelectorAll("[data-app]").forEach(b => b.onclick = () => B.openApp(b.dataset.app));
   $("#sQuit").onclick = showAbandon;
   lastDraw = "";
@@ -437,6 +448,7 @@ function showAbandon() {
 
 function finishSession(s) {
   clearInterval(pollTimer);
+  musicIdx = -1;
   const already = S.sessions.some(x => x.start === s.start);
   const plant = PLANT_BY_ID[s.plantId] || PLANTS[0];
   if (already) { B.ackSession(); render(); return; }
@@ -528,6 +540,90 @@ function showResult(kind, plant, total, fresh, newLevel, sms) {
   const f = $("#rFiche"); if (f) f.onclick = () => { setTab("garden"); openFiche(plant.id); };
   $("#rHome").onclick = () => setTab("home");
 }
+
+// ═════════════════════════ Musique (Spotify en arrière-plan) ═════════════════════════
+let musicIdx = -1;            // morceau en cours (-1 : aucun)
+function musicList() { return (S.music || []).filter(m => m && m.uri); }
+function musicButtons() {
+  const list = (S.music || []).map((m, i) => [m, i]).filter(([m]) => m && m.uri);
+  if (!list.length) return `<button class="addmusic" id="sAddMusic">🎵 Ajouter ta musique Spotify</button>`;
+  return list.map(([m, i]) => `<button class="mbtn ${i === musicIdx ? "on" : ""}" data-i="${i}">
+      ${m.image ? `<img src="${esc(m.image)}" alt="">` : `<span class="ph">🎵</span>`}
+      <span class="t">${esc(m.title)}</span><span class="pp">${i === musicIdx ? "⏸" : "▶"}</span></button>`).join("");
+}
+function refreshMusicButtons() {
+  const el = $("#sMusic"); if (!el) return;
+  el.innerHTML = musicButtons(); bindMusicButtons();
+  document.querySelectorAll("#sSnds .chip").forEach(c => c.classList.toggle("on", musicIdx < 0 && c.dataset.k === S.sound));
+}
+function bindMusicButtons() {
+  const add = $("#sAddMusic"); if (add) add.onclick = openMusicEditor;
+  document.querySelectorAll("#sMusic .mbtn").forEach(b => b.onclick = () => {
+    const i = +b.dataset.i;
+    if (i === musicIdx) {                       // pause : on revient à l'ambiance choisie
+      B.spotifyPause(); musicIdx = -1; B.setSound(S.sound, S.volume);
+    } else {
+      musicIdx = i; B.setSound("aucun", S.volume); B.spotifyPlay(S.music[i].uri);
+      toast("🎵 " + S.music[i].title);
+    }
+    refreshMusicButtons();
+  });
+}
+window.onSpotify = st => {
+  if (st === "connected") { toast("Spotify connecté ✅"); return; }
+  if (String(st).startsWith("error")) {
+    musicIdx = -1; refreshMusicButtons();
+    const low = String(st).toLowerCase();
+    let why = "Ouvre Spotify une fois, puis réessaie.";
+    if (low.includes("notinstalled") || low.includes("not installed")) why = "Spotify n'est pas installé.";
+    else if (low.includes("premium")) why = "Il faut Spotify Premium.";
+    else if (low.includes("auth") || low.includes("userNotAuthorized".toLowerCase())) why = "Autorise Cultive dans Réglages → Ma musique → Connecter Spotify.";
+    toast("Spotify : " + why, 5000);
+  }
+};
+
+let musicSlot = -1;
+function openMusicEditor() {
+  const slots = [];
+  for (let i = 0; i < MUSIC_SLOTS; i++) slots.push((S.music || [])[i] || null);
+  openSheet(`<div class="inner stack"><h2>Ma musique 🎵</h2>
+    <p class="small muted" style="margin:0">Dans Spotify, sur un morceau (ou une playlist) : <b>⋮ → Partager → Copier le lien</b>, puis touche <b>Coller</b> sur une place. Change-les quand tu veux.</p>
+    ${slots.map((m, i) => `<div class="slot">
+      ${m ? `${m.image ? `<img src="${esc(m.image)}" alt="">` : `<span class="ph">🎵</span>`}<div class="grow"><div class="t">${esc(m.title)}</div><div class="d">${m.type === "playlist" ? "Playlist" : m.type === "album" ? "Album" : "Morceau"}</div></div>
+        <button class="act ghosty" data-clear="${i}">Retirer</button>`
+      : `<span class="ph empty">${i + 1}</span><div class="grow"><div class="t muted">Place libre</div></div>`}
+      <button class="act" data-paste="${i}">Coller</button></div>`).join("")}
+    <div class="label">Ou colle le lien ici :</div>
+    <div class="row"><input class="field grow" id="mLink" placeholder="https://open.spotify.com/…"><button class="act" id="mAdd">Ajouter</button></div>
+    <button class="btn ghost" id="mConnect">Connecter Spotify (à faire une fois)</button></div>`, () => {
+    document.querySelectorAll("[data-paste]").forEach(b => b.onclick = () => {
+      const t = B.clipboard();
+      if (!t || !/spotify/i.test(t)) { toast("Copie d'abord un lien Spotify"); return; }
+      musicSlot = +b.dataset.paste; toast("Recherche du morceau…"); B.spotifyResolve(t);
+    });
+    document.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => {
+      const i = +b.dataset.clear; S.music[i] = null; save(); if (musicIdx === i) musicIdx = -1; openMusicEditor(); refreshMusicButtons();
+    });
+    $("#mAdd").onclick = () => {
+      const t = $("#mLink").value.trim();
+      if (!/spotify/i.test(t)) { toast("Ce n'est pas un lien Spotify"); return; }
+      let i = slots.findIndex(x => !x); if (i < 0) i = MUSIC_SLOTS - 1;
+      musicSlot = i; toast("Recherche du morceau…"); B.spotifyResolve(t);
+    };
+    $("#mConnect").onclick = () => B.spotifyConnect();
+  });
+}
+window.onSpotifyResolved = o => {
+  if (!o || !o.uri) { toast("Lien Spotify non reconnu"); return; }
+  if (musicSlot < 0) return;
+  S.music = S.music || [];
+  S.music[musicSlot] = { uri: o.uri, type: o.type || "track", title: o.title || "Ma musique", image: o.image || "" };
+  musicSlot = -1; save();
+  toast("Ajouté : " + S.music.filter(Boolean).slice(-1)[0].title);
+  if (sheetOpen()) openMusicEditor();
+  refreshMusicButtons();
+  if (tab === "home" && !$(".session")) { const v = $(".musicsum"); if (v) render(); }
+};
 
 // ═════════════════════════ Jardin ═════════════════════════
 function viewGarden() {
@@ -713,6 +809,9 @@ function viewSettings() {
       <button class="btn ghost" id="wPick">📇 Choisir dans mes contacts</button>
       <button class="btn ghost" id="wTest">✉️ Envoyer un SMS de test</button></div>
     <div class="card"><h3>Autorisations</h3><div id="perms">${permRows()}</div></div>
+    <div class="card stack"><h3>Ma musique (Spotify)</h3>
+      <div class="musicsum">${musicList().length ? musicList().map(m => `<span>🎵 ${esc(m.title)}</span>`).join("") : `<span class="empty">Aucun morceau choisi</span>`}</div>
+      <button class="btn ghost" id="setMusic">🎵 Choisir mes morceaux</button></div>
     <div class="card stack"><h3>Ambiance sonore</h3>
       <div class="chips" id="setSnd">${SOUNDS.map(([k, e, n]) => `<button class="chip sm ${k === S.sound ? "on" : ""}" data-k="${k}">${e} ${n}</button>`).join("")}</div>
       <div class="label">Volume</div><input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume}"></div>
@@ -734,6 +833,7 @@ function bindSettings() {
     toast(r === "ok" ? `SMS de test envoyé à ${S.witness.name}` : "Échec de l'envoi : " + r);
   };
   bindPermButtons($("#perms"));
+  $("#setMusic").onclick = openMusicEditor;
   document.querySelectorAll("#setSnd [data-k]").forEach(b => b.onclick = () => {
     S.sound = b.dataset.k; save();
     document.querySelectorAll("#setSnd .chip").forEach(c => c.classList.toggle("on", c === b));
@@ -831,6 +931,8 @@ window.onQuick = () => { };
 
 // ═════════════════════════ Démarrage ═════════════════════════
 if (S.duration < 30) S.duration = 30;
+if (!SOUNDS.some(([k]) => k === S.sound)) S.sound = "video";
+if (!Array.isArray(S.music)) S.music = [];
 render();
 B.takeQuick();
 pushWidget();

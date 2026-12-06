@@ -6,6 +6,8 @@ import android.app.AppOpsManager;
 import android.app.NotificationManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -45,6 +47,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Appli « Cultive » : l'interface est une page (dossier cultive/site) affichée en plein écran. */
 public class MainActivity extends Activity {
@@ -259,6 +263,38 @@ public class MainActivity extends Activity {
         return o.toString();
     }
 
+    /** Suit les liens courts (spotify.link…) jusqu'à l'adresse open.spotify.com. */
+    private String resolveSpotifyUrl(String url) {
+        Matcher inText = Pattern.compile("https?://\\S+").matcher(url);
+        if (inText.find()) url = inText.group();
+        for (int i = 0; i < 6 && url != null; i++) {
+            if (url.contains("open.spotify.com/")) return url;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(6000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", "Cultive/1.0");
+                int code = c.getResponseCode();
+                String loc = c.getHeaderField("Location");
+                if (code >= 300 && code < 400 && loc != null) { url = new URL(new URL(url), loc).toString(); continue; }
+                try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    byte[] b = new byte[8192];
+                    int n;
+                    while ((n = in.read(b)) > 0 && out.size() < 400000) out.write(b, 0, n);
+                    Matcher m = Pattern.compile("https://open\\.spotify\\.com/[^\"'\\s<>]+").matcher(new String(out.toByteArray(), StandardCharsets.UTF_8));
+                    return m.find() ? m.group() : null;
+                }
+            } catch (Exception e) {
+                return null;
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+        return url;
+    }
+
     private String fetch(String url) {
         HttpURLConnection c = null;
         try {
@@ -434,6 +470,52 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
                 js("window.onWiki && window.onWiki(" + JSONObject.quote(title) + ","
                     + (json == null ? "null" : json) + ")");
+            }).start();
+        }
+
+        // ───────── Spotify ─────────
+        @JavascriptInterface public void spotifyConnect() {
+            SpotifyPlayer.connect(MainActivity.this, st -> js("window.onSpotify && window.onSpotify(" + JSONObject.quote(st) + ")"));
+        }
+
+        @JavascriptInterface public void spotifyPlay(String uri) {
+            SpotifyPlayer.play(MainActivity.this, uri, st -> js("window.onSpotify && window.onSpotify(" + JSONObject.quote(st) + ")"));
+        }
+
+        @JavascriptInterface public void spotifyPause() {
+            SpotifyPlayer.pause(MainActivity.this, st -> js("window.onSpotify && window.onSpotify(" + JSONObject.quote(st) + ")"));
+        }
+
+        @JavascriptInterface public String clipboard() {
+            try {
+                ClipboardManager cm = getSystemService(ClipboardManager.class);
+                ClipData d = cm.getPrimaryClip();
+                if (d == null || d.getItemCount() == 0) return "";
+                CharSequence t = d.getItemAt(0).coerceToText(MainActivity.this);
+                return t == null ? "" : t.toString();
+            } catch (Exception e) { return ""; }
+        }
+
+        /** Lien Spotify (y compris liens courts) → adresse spotify:… + titre et pochette. */
+        @JavascriptInterface public void spotifyResolve(String link) {
+            new Thread(() -> {
+                JSONObject o = new JSONObject();
+                try {
+                    String url = resolveSpotifyUrl(link.trim());
+                    Matcher m = Pattern.compile("open\\.spotify\\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist|episode|show)/([A-Za-z0-9]+)").matcher(url == null ? "" : url);
+                    if (m.find()) {
+                        String open = "https://open.spotify.com/" + m.group(1) + "/" + m.group(2);
+                        o.put("uri", "spotify:" + m.group(1) + ":" + m.group(2));
+                        o.put("type", m.group(1));
+                        String oe = fetch("https://open.spotify.com/oembed?url=" + URLEncoder.encode(open, "UTF-8"));
+                        if (oe != null) {
+                            JSONObject e = new JSONObject(oe);
+                            o.put("title", e.optString("title", ""));
+                            o.put("image", e.optString("thumbnail_url", ""));
+                        }
+                    }
+                } catch (Exception ignored) { }
+                js("window.onSpotifyResolved && window.onSpotifyResolved(" + o + ")");
             }).start();
         }
 

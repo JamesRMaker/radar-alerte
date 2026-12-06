@@ -14,6 +14,10 @@ android {
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Kit Spotify : adresse de retour après autorisation (déclarée sur developer.spotify.com)
+        manifestPlaceholders["redirectSchemeName"] = "cultive"
+        manifestPlaceholders["redirectHostName"] = "callback"
+        manifestPlaceholders["redirectPathPattern"] = ".*"
     }
 
     signingConfigs {
@@ -46,4 +50,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // Kit officiel Spotify « App Remote » (téléchargé par la fabrication GitHub dans libs/)
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+    implementation("com.google.code.gson:gson:2.10.1")
 }

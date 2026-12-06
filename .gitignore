@@ -14,3 +14,4 @@ cultive/android/local.properties
 cultive/android/.gradle/
 cultive/android/build/
 cultive/android/app/build/
+cultive/android/app/libs/
