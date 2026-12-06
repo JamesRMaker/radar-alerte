@@ -36,7 +36,7 @@ const SOUNDS = [["aucun", "🔇", "Silence"], ["video", "🎧", "Mon bruit blanc
 const MUSIC_SLOTS = 4;
 
 function defaults() {
-  return { sessions: [], garden: [], witness: { name: "Maman", phone: "" }, sound: "video", volume: 0.6, music: [],
+  return { sessions: [], garden: [], witness: { name: "Maman", phone: "" }, sound: "video", volume: 1, music: [],
     duration: 30, chain: null, badges: {}, onboarded: false, record: 0 };
 }
 let S = (() => {
@@ -933,6 +933,7 @@ window.onQuick = () => { };
 if (S.duration < 30) S.duration = 30;
 if (!SOUNDS.some(([k]) => k === S.sound)) S.sound = "video";
 if (!Array.isArray(S.music)) S.music = [];
+if (!S.volFix) { S.volume = 1; S.volFix = 1; }   // son plus fort par défaut (v5)
 render();
 B.takeQuick();
 pushWidget();

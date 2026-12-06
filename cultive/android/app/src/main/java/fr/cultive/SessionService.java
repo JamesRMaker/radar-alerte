@@ -82,7 +82,7 @@ public class SessionService extends Service {
         }
         handler.postDelayed(finish, Math.max(0, end - System.currentTimeMillis()) + 300);
         String snd = Store.prefs(this).getString("sound", "aucun");
-        float vol = Store.prefs(this).getFloat("volume", 0.6f);
+        float vol = Store.prefs(this).getFloat("volume", 1f);
         Sound.play(snd, vol);
         CultiveWidget.refresh(this);
         return START_STICKY;
