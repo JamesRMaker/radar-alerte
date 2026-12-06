@@ -578,7 +578,9 @@ window.onSpotify = st => {
     if (low.includes("notinstalled") || low.includes("not installed")) why = "Spotify n'est pas installé.";
     else if (low.includes("premium")) why = "Il faut Spotify Premium.";
     else if (low.includes("auth") || low.includes("userNotAuthorized".toLowerCase())) why = "Autorise Cultive dans Réglages → Ma musique → Connecter Spotify.";
-    toast("Spotify : " + why, 5000);
+    const raw = String(st).replace(/^error:\s*/, "").slice(0, 140);
+    S.lastSpotifyError = raw; save();
+    toast("Spotify : " + why + (raw ? "\n(" + raw + ")" : ""), 9000);
   }
 };
 
@@ -595,7 +597,8 @@ function openMusicEditor() {
       <button class="act" data-paste="${i}">Coller</button></div>`).join("")}
     <div class="label">Ou colle le lien ici :</div>
     <div class="row"><input class="field grow" id="mLink" placeholder="https://open.spotify.com/…"><button class="act" id="mAdd">Ajouter</button></div>
-    <button class="btn ghost" id="mConnect">Connecter Spotify (à faire une fois)</button></div>`, () => {
+    <button class="btn ghost" id="mConnect">Connecter Spotify (à faire une fois)</button>
+    ${S.lastSpotifyError ? `<div class="help">Dernière erreur Spotify : <b>${esc(S.lastSpotifyError)}</b></div>` : ""}</div>`, () => {
     document.querySelectorAll("[data-paste]").forEach(b => b.onclick = () => {
       const t = B.clipboard();
       if (!t || !/spotify/i.test(t)) { toast("Copie d'abord un lien Spotify"); return; }
