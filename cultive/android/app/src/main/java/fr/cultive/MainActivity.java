@@ -148,6 +148,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SpotifyPlayer.REQ_LOGIN) {
+            String st = SpotifyPlayer.loginResult(resultCode, data);
+            if ("ok".equals(st)) {
+                SpotifyPlayer.connect(this, s2 -> js("window.onSpotify && window.onSpotify(" + JSONObject.quote(s2) + ")"));
+            } else {
+                js("window.onSpotify && window.onSpotify(" + JSONObject.quote(st) + ")");
+            }
+            return;
+        }
         if (requestCode != REQ_CONTACT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         String name = "", number = "";
         try (Cursor c = getContentResolver().query(data.getData(), new String[]{
@@ -475,7 +484,21 @@ public class MainActivity extends Activity {
 
         // ───────── Spotify ─────────
         @JavascriptInterface public void spotifyConnect() {
-            SpotifyPlayer.connect(MainActivity.this, st -> js("window.onSpotify && window.onSpotify(" + JSONObject.quote(st) + ")"));
+            runOnUiThread(() -> {
+                try {
+                    SpotifyPlayer.login(MainActivity.this);
+                } catch (Throwable t) {
+                    js("window.onSpotify && window.onSpotify(" + JSONObject.quote("error:login " + t) + ")");
+                }
+            });
+        }
+
+        @JavascriptInterface public void openSpotify(String uri) {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage("com.spotify.music"));
+                } catch (Exception ignored) { }
+            });
         }
 
         @JavascriptInterface public void spotifyPlay(String uri) {

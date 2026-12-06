@@ -56,4 +56,5 @@ dependencies {
     // Kit officiel Spotify « App Remote » (téléchargé par la fabrication GitHub dans libs/)
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
     implementation("com.google.code.gson:gson:2.10.1")
+    implementation("androidx.browser:browser:1.8.0")
 }

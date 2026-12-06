@@ -1,6 +1,14 @@
 package fr.cultive;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+
+import com.spotify.sdk.android.auth.AuthorizationClient;
+import com.spotify.sdk.android.auth.AuthorizationRequest;
+import com.spotify.sdk.android.auth.AuthorizationResponse;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -23,8 +31,35 @@ final class SpotifyPlayer {
     private static SpotifyAppRemote remote;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
-    private static void withRemote(Context c, boolean showAuth, Result onFail, Runnable then) {
-        if (remote != null && remote.isConnected()) { then.run(); return; }
+    static final int REQ_LOGIN = 9;
+
+    /** Autorisation officielle (écran Spotify) : à faire une fois. */
+    static void login(Activity a) {
+        AuthorizationRequest.Builder b = new AuthorizationRequest.Builder(
+            CLIENT_ID, AuthorizationResponse.Type.TOKEN, REDIRECT);
+        b.setScopes(new String[]{"app-remote-control", "user-modify-playback-state", "user-read-playback-state"});
+        b.setShowDialog(false);
+        AuthorizationClient.openLoginActivity(a, REQ_LOGIN, b.build());
+    }
+
+    /** Réponse de l'écran d'autorisation : « ok » ou « error:… ». */
+    static String loginResult(int resultCode, Intent data) {
+        AuthorizationResponse r = AuthorizationClient.getResponse(resultCode, data);
+        if (r == null) return "error:login sans réponse";
+        switch (r.getType()) {
+            case TOKEN: return "ok";
+            case ERROR: return "error:login " + r.getError();
+            default: return "error:login " + r.getType();
+        }
+    }
+
+    private static void withRemote(Context c, boolean showAuth, Result onFail0, Runnable then0) {
+        if (remote != null && remote.isConnected()) { then0.run(); return; }
+        // Une seule réponse, et une erreur claire si Spotify ne répond pas du tout.
+        AtomicBoolean answered = new AtomicBoolean(false);
+        Result onFail = st -> { if (answered.compareAndSet(false, true)) onFail0.done(st); };
+        Runnable then = () -> { if (answered.compareAndSet(false, true)) then0.run(); };
+        main.postDelayed(() -> onFail.done("error:timeout (Spotify ne répond pas)"), 15000);
         ConnectionParams params = new ConnectionParams.Builder(CLIENT_ID)
             .setRedirectUri(REDIRECT)
             .showAuthView(showAuth)

@@ -570,7 +570,8 @@ function bindMusicButtons() {
   });
 }
 window.onSpotify = st => {
-  if (st === "connected") { toast("Spotify connecté ✅"); return; }
+  if (st === "connected") { S.lastSpotifyError = ""; save(); toast("Spotify connecté ✅"); if (sheetOpen() && $("#mConnect")) openMusicEditor(); return; }
+  if (st === "playing") { S.lastSpotifyError = ""; save(); return; }
   if (String(st).startsWith("error")) {
     musicIdx = -1; refreshMusicButtons();
     const low = String(st).toLowerCase();
