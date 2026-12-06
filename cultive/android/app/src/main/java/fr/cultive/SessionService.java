@@ -57,6 +57,7 @@ public class SessionService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         channels(this);
+        Sound.init(this);
         long end = Store.end(this);
         Notification n = new Notification.Builder(this, CH_SESSION)
             .setSmallIcon(R.drawable.ic_launcher_fg)

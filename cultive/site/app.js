@@ -27,7 +27,7 @@ const KEY = "cultive.v1";
 const ABANDON_PHRASE = "J'abandonne ma session et je laisse mourir ma plante.";
 const DURATIONS = [15, 25, 45, 60, 90, 120];
 const SOUNDS = [["aucun", "🔇", "Silence"], ["pluie", "🌧️", "Pluie"], ["vagues", "🌊", "Vagues"],
-  ["feu", "🔥", "Feu de bois"], ["foret", "🌲", "Forêt"], ["brun", "🟤", "Bruit brun"]];
+  ["feu", "🔥", "Feu de bois"], ["foret", "🌲", "Forêt"], ["brun", "🟤", "Bruit brun"], ["video", "🎧", "Mon bruit blanc"]];
 
 function defaults() {
   return { sessions: [], garden: [], witness: { name: "Maman", phone: "" }, sound: "pluie", volume: 0.6,
@@ -536,7 +536,7 @@ function viewGarden() {
     for (const p of list) {
       const n = counts[p.id] || 0;
       html += `<button class="tile ${n ? "" : "locked"}" data-id="${p.id}">${n > 1 ? `<span class="x">×${n}</span>` : ""}
-        ${drawPlant(p, 1, 0)}<div class="n">${n ? esc(p.nom) : "???"}</div></button>`;
+        ${n ? drawPlant(p, 1, 0) : mysterySvg()}<div class="n">${n ? esc(p.nom) : "Inconnue"}</div></button>`;
     }
     html += `</div>`;
   }
@@ -546,12 +546,19 @@ function bindGarden() {
   document.querySelectorAll(".tile").forEach(b => b.onclick = () => openFiche(b.dataset.id));
 }
 
+/** Plante pas encore découverte : un pot de terre et un point d'interrogation, sans rien révéler. */
+function mysterySvg() {
+  return `<svg viewBox="0 0 200 240" class="plant-svg"><ellipse cx="100" cy="237" rx="44" ry="4.5" fill="#000" opacity=".06"/>
+    <path d="M62 202 L70 234 Q71 237 75 237 L125 237 Q129 237 130 234 L138 202 Z" fill="#CFC8B6"/>
+    <rect x="56" y="192" width="88" height="12" rx="4" fill="#D9D2C0"/><ellipse cx="100" cy="195" rx="40" ry="3.2" fill="#A89F8A"/>
+    <text x="100" y="150" text-anchor="middle" font-family="Georgia, serif" font-size="96" font-weight="700" fill="#C9C1AC">?</text></svg>`;
+}
 const wikiCache = {};
 function openFiche(id) {
   const p = PLANT_BY_ID[id];
   const mine = S.garden.filter(g => g.id === id && !g.dead);
   if (!mine.length) {
-    openSheet(`<div class="fiche-hero" style="filter:grayscale(1);opacity:.25">${drawPlant(p, 1, 0)}</div>
+    openSheet(`<div class="fiche-hero">${mysterySvg()}</div>
       <div class="inner center stack"><h2>Plante encore inconnue</h2>${tierTag(p.tier)}
       <p class="muted">Fais pousser les plantes précédentes pour la découvrir.<br>Les plantes ${TIERS[p.tier].nom.toLowerCase()}s demandent des sessions d'au moins <b>${TIERS[p.tier].min} minutes</b>.</p></div>`);
     return;

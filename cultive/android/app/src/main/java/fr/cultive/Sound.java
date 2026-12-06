@@ -3,6 +3,9 @@ package fr.cultive;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.content.Context;
+import android.content.res.AssetFileDescriptor;
+import android.media.MediaPlayer;
 
 import java.util.Random;
 
@@ -19,10 +22,53 @@ final class Sound {
     private static volatile String kind = "";
     private static volatile float volume = 0.6f;
     private static volatile int gen = 0;
+    private static Context app;
+    private static MediaPlayer player;
+
+    /** Sons enregistrés (fichiers dans l'appli), joués en boucle. */
+    static boolean isFile(String k) { return "video".equals(k); }
+
+    static void init(Context c) { if (app == null) app = c.getApplicationContext(); }
+
+    private static void startFile(String k) {
+        if (player != null) return;
+        try {
+            AssetFileDescriptor fd = app.getAssets().openFd("sons/" + k + ".ogg");
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+            fd.close();
+            mp.setLooping(true);
+            mp.setVolume(volume, volume);
+            mp.prepare();
+            mp.start();
+            player = mp;
+        } catch (Exception e) {
+            player = null;
+        }
+    }
+
+    private static void stopFile() {
+        if (player == null) return;
+        try { player.stop(); } catch (Exception ignored) { }
+        try { player.release(); } catch (Exception ignored) { }
+        player = null;
+    }
 
     static synchronized void play(String k, float vol) {
         volume = Math.max(0f, Math.min(1f, vol));
         if (k == null || k.isEmpty() || "aucun".equals(k)) { stop(); return; }
+        if (isFile(k)) {
+            running = false;
+            gen++;
+            kind = k;
+            startFile(k);
+            if (player != null) player.setVolume(volume, volume);
+            return;
+        }
+        stopFile();
         kind = k;
         if (running) return;
         running = true;
@@ -34,14 +80,17 @@ final class Sound {
 
     static synchronized void setVolume(float v) {
         volume = Math.max(0f, Math.min(1f, v));
+        if (player != null) player.setVolume(volume, volume);
     }
 
     static synchronized void stop() {
         running = false;
+        gen++;
         thread = null;
+        stopFile();
     }
 
-    static boolean isPlaying() { return running; }
+    static boolean isPlaying() { return running || player != null; }
 
     private static void loop(int my) {
         int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);

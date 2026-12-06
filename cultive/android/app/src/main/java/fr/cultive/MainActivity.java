@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         SessionService.channels(this);
+        Sound.init(this);
         pendingQuick = getIntent() != null && getIntent().getBooleanExtra("quick", false);
 
         web = new WebView(this);
