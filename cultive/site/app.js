@@ -32,7 +32,7 @@ const KEY = "cultive.v1";
 const ABANDON_PHRASE = "J'abandonne ma session et je laisse mourir ma plante.";
 const DURATIONS = [30, 45, 60, 90, 120, 240, 360, 480];
 const TEST_MIN = 2;
-const SOUNDS = [["aucun", "🔇", "Silence"], ["video", "🎧", "Mon bruit blanc"], ["ecouteurs", "🎶", "Bruit blanc (écouteurs)"]];
+const SOUNDS = [["aucun", "🔇", "Silence"], ["video", "🎧", "Mon bruit blanc"]];
 const MUSIC_SLOTS = 4;
 
 function defaults() {
