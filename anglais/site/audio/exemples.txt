@@ -1,32 +1,79 @@
+ex-12-lead-ecg	We need a 12-lead ECG now.
+ex-a-e	She was taken to A&E by ambulance.
+ex-aches	I have a fever and aches all over.
 ex-acquaint	Are you acquainted with my sister?
 ex-act-up	The kids always act up when they're tired.
 ex-acting	She is the acting director while he's away.
 ex-actually	I thought it would be easy, but it's actually quite hard.
+ex-advice	Smokers get daily advice to quit.
+ex-affect	This disease mainly affects the back.
+ex-aids	AIDS has killed millions of people.
 ex-amidst	Amidst all the chaos, she stayed calm.
+ex-among	Among them were many children.
+ex-anaesthetist	I'll see the anaesthetist next week.
+ex-ankle	I think your ankle is broken.
 ex-appoint	She was appointed head of the department.
+ex-appointment	I have an appointment with the surgeon.
 ex-back-down	He refused to back down during the argument.
+ex-bang	I banged my arm on the door.
+ex-bite	Malaria is spread by mosquito bites.
+ex-bladder	The bladder stores urine.
+ex-blood-pressure	Blood pressure rises in the morning.
+ex-blood-test	You need a blood test.
+ex-breast	Women should have breast cancer screening.
+ex-breastfeeding	Breastfeeding is good for the baby.
+ex-breathe-in	Please breathe in deeply.
+ex-breathe-out	Now breathe out slowly.
+ex-bruise	I've had a bruise for two weeks.
 ex-carefree	We spent a carefree summer by the sea.
+ex-cast	He spent six weeks with a cast.
+ex-catch	She caught the disease anyway.
+ex-catheter	The patient has a urinary catheter.
+ex-charity	This charity has saved millions of lives.
+ex-check-up	I go for a check-up every year.
+ex-chest-x-ray	The doctor prescribed a chest X-ray.
+ex-chickenpox	I had chickenpox when I was five.
+ex-childbirth	HIV can be transmitted during childbirth.
 ex-clinch	They clinched the deal after hours of talks.
 ex-clumsy	Sorry, I'm so clumsy, I spilled my coffee.
+ex-compulsory	Eleven vaccines will be compulsory.
 ex-content	The content of the report is confidential.
+ex-cotton-swab	The nurse took a sample with a cotton swab.
+ex-cough	Cover your mouth when you cough.
 ex-dashing	He looked dashing in his new suit.
 ex-dawdle	Don't dawdle, we're going to be late!
 ex-dependable	She's a dependable colleague; you can count on her.
+ex-despite	Despite an effective vaccine, many people got flu.
+ex-does-it-hurt	Raise your leg. Does it hurt?
 ex-draft	I've written a first draft of the letter.
+ex-dressing	The nurse changed the dressing.
+ex-drip	The patient is on a drip.
+ex-drop	There was a drop in the number of smokers.
+ex-drug	Thanks to new drugs, patients live longer.
+ex-earthquake	The earthquake killed 250 people.
+ex-effective	The MMR vaccine is very effective.
+ex-elderly	Only one elderly person in four is protected.
 ex-engulf	The house was quickly engulfed in flames.
+ex-er	You must go to the ER now.
 ex-etch	That day is etched in my memory forever.
 ex-evenly	Spread the butter evenly on the bread.
+ex-fall	She had a bad fall while skiing.
 ex-fancy	We had dinner at a fancy restaurant.
+ex-fatal	There were two fatal cases of measles.
 ex-fathom	I can't fathom why he did that.
 ex-fend-off	She managed to fend off the attacker.
 ex-file-a-motion	The lawyer will file a motion to dismiss the case.
 ex-fledgling	It's a fledgling company with only five employees.
+ex-flu	I think I've caught the flu.
 ex-foam	I'd like a cappuccino with extra foam.
+ex-forceps	The surgeon asked for the forceps.
 ex-forehead	She kissed him on the forehead.
 ex-forfeit	If you cancel now, you'll forfeit your deposit.
 ex-foster	The program aims to foster cooperation between schools.
 ex-garner	The proposal garnered a lot of support.
+ex-gauze-pad	Clean the wound with a gauze pad.
 ex-gifted	He's a gifted musician.
+ex-give-birth	She gave birth to a baby girl.
 ex-give-off	These flowers give off a lovely smell.
 ex-give-way	The old bridge suddenly gave way.
 ex-goose	A goose was swimming on the lake.
@@ -41,81 +88,178 @@ ex-hang-on	Hang on, I'll be right back!
 ex-harness	We need to harness the power of the sun.
 ex-he-is-up-to-no-good	Look at him sneaking around: he is up to no good.
 ex-he-pulled-one-over-us	He sold us a broken car: he pulled one over us!
+ex-heart-rate	The doctor checked my heart rate.
+ex-heatwave	The 2003 heatwave caused many deaths.
 ex-heed	You should heed the doctor's advice.
 ex-hefty	They had to pay a hefty fine.
+ex-hiv	HIV can be transmitted from mother to child.
+ex-hook	The surgeon used a hook to hold the tissue apart.
 ex-i-didn-t-mean-it	I'm sorry I shouted at you, I didn't mean it.
 ex-i-need-to-get-going	It's getting late, I need to get going.
 ex-i-was-mistaken	I thought the shop was open, but I was mistaken.
 ex-i-ve-been-wronged	I want justice: I've been wronged!
 ex-idle	He hates being idle; he always needs something to do.
+ex-injured	Many tourists were injured.
+ex-intensive-care-unit	He is in the intensive care unit.
+ex-internship	I'm doing an internship in a hospital.
+ex-involve	Several people are involved in stroke treatment.
 ex-it-can-t-be-helped	The train is cancelled, but it can't be helped.
 ex-itch	These mosquito bites really itch.
+ex-itching	The mosquito bite caused terrible itching.
+ex-iv-cannula	The nurse inserted an IV cannula.
+ex-jab	Have you had your flu jab?
+ex-junior-doctor	The junior doctor will close the wound.
+ex-kidney	She is waiting for a kidney transplant.
+ex-knee	I twisted my knee while skiing.
 ex-lame	That's a pretty lame excuse.
 ex-laughingstock	After that speech, he became the laughingstock of the office.
 ex-lazy	I always feel lazy on Sunday mornings.
+ex-lead-to	Smoking can lead to lung cancer.
 ex-leftover	We had leftover pizza for lunch.
+ex-lie-on-your-back	Lie on your back, please.
+ex-life-expectancy	Life expectancy has greatly increased.
+ex-liver	Alcohol can damage your liver.
 ex-locker-room	The players are in the locker room.
 ex-loiter	Please don't loiter in front of the store.
+ex-lose-weight	You should lose weight.
+ex-lung	Smoking causes lung cancer.
+ex-made-up-of	The team is made up of nurses and surgeons.
+ex-malaria	Malaria is transmitted by mosquito bites.
+ex-mandatory	Wearing a mask is mandatory here.
+ex-matching-donor	We have found a matching donor.
+ex-measles	Measles is very contagious.
+ex-midwife	The midwife helped her give birth.
 ex-moat	The castle is surrounded by a moat.
+ex-mumps	She was vaccinated against mumps.
+ex-nausea	The drug can cause nausea.
+ex-nearly	Nearly 14,000 people were vaccinated.
+ex-needle	I'm scared of needles.
+ex-nursing-assistant	She works as a nursing assistant.
+ex-occupational-therapist	An occupational therapist helps patients after a stroke.
+ex-on-call	Call the doctor on call.
 ex-onward	From now onward, I'll be more careful.
+ex-operate-on	Your son will be operated on tomorrow.
+ex-outbreak	A new Ebola outbreak has killed 25 people.
 ex-overtake	Never overtake on a bend.
+ex-paediatrician	I want to become a paediatrician.
 ex-per	The speed limit is 50 kilometres per hour.
 ex-perk	Free lunch is one of the perks of the job.
 ex-pester	Stop pestering me, I'm busy!
+ex-petri-dish	Bacteria grow in a Petri dish.
+ex-physiotherapist	The physiotherapist helps with knee rehab.
+ex-pie-chart	As you can see on this pie chart…
+ex-placement	I did a five-week placement in cardiology.
 ex-policy	The company has a strict no-smoking policy.
 ex-postpone	The match was postponed because of the rain.
+ex-pregnancy	Don't drink alcohol during pregnancy.
+ex-pregnant	Don't take this drug if you are pregnant.
+ex-prescribe	The doctor prescribed antibiotics.
 ex-prior	No prior experience is required.
 ex-pull-off	It was risky, but they pulled off the plan.
 ex-pull-over	The police officer told me to pull over.
+ex-pulse	The nurse will take your pulse.
 ex-quell	The government tried to quell the protests.
+ex-quit-smoking	He wants to quit smoking.
 ex-quote	Can you give me a quote for the repairs?
+ex-rash	The child has a red rash on his chest.
 ex-reach-out	Feel free to reach out if you have any questions.
+ex-recovery-room	The patient is in the recovery room.
 ex-redeem	You can redeem this voucher in any of our stores.
+ex-reflex-hammer	The doctor used a reflex hammer on my knee.
+ex-rehabilitation	Knee rehabilitation takes time.
 ex-relapse	The patient had a relapse after a few weeks.
+ex-relieve	This drug will relieve the pain.
 ex-remnant	These walls are a remnant of the old city.
 ex-resort	Surgery should be the last resort.
+ex-result-in	The fall resulted in a broken ankle.
 ex-resume	The meeting will resume after lunch.
 ex-riddle	Can you solve this riddle?
 ex-ridge	We walked along the mountain ridge.
 ex-ripen	Leave the bananas to ripen for a few days.
 ex-roundabout	Take the second exit at the roundabout.
+ex-rubella	The MMR vaccine protects against rubella.
+ex-runny-nose	I have a runny nose and a headache.
 ex-sample	The nurse took a blood sample.
+ex-scar	He has a big scar on his thigh.
 ex-schedule	The train is running behind schedule.
+ex-scissors	Pass me the surgical scissors.
 ex-scramble	I'll have scrambled eggs, please.
+ex-screening	Women should have breast cancer screening.
 ex-seek	You should seek medical advice.
 ex-seep	Water was seeping through the ceiling.
 ex-set-up	I didn't steal anything: I was set up!
+ex-shortness-of-breath	He complains of shortness of breath.
+ex-shot	The nurse gave him a shot for the pain.
 ex-shove	Stop shoving, wait your turn!
 ex-shred	Please shred these documents.
+ex-side-effects	There are very few side effects.
 ex-slack	Don't slack off; the exam is next week.
 ex-slay	The knight set out to slay the dragon.
+ex-sling	He wears his arm in a sling.
 ex-sloth	Sloth is one of the seven deadly sins.
 ex-slothful	He became slothful after he retired.
+ex-sneeze	Wear a mask if you sneeze.
 ex-soil	Tomatoes grow best in rich soil.
 ex-sore	I have a sore throat.
+ex-sore-throat	I have a sore throat and a fever.
 ex-sour	This milk has gone sour.
+ex-speech-therapist	The speech therapist helps him talk again.
+ex-spleen	The spleen is on the left side of the body.
+ex-splint	The nurse put a splint on his arm.
+ex-spots	Chickenpox causes itchy spots.
+ex-sprain	It's not broken, it's just a sprain.
 ex-statement	The minister made a statement to the press.
 ex-stay-put	Stay put, I'm coming to get you.
 ex-steady	Hold the ladder steady, please.
 ex-stern	The teacher gave him a stern look.
+ex-sticking-plaster	Put a sticking plaster on your finger.
 ex-still	Keep still while I take the picture.
+ex-sting	A bee sting can be dangerous.
+ex-stitches	You need a few stitches.
 ex-strain	Looking at a screen all day puts a strain on your eyes.
+ex-stretcher	They carried him on a stretcher.
 ex-strife	The country was torn apart by civil strife.
+ex-stroke	My grandfather had a stroke last year.
 ex-stroll	Let's go for a stroll in the park.
+ex-surgeon	The surgeon operated for five hours.
+ex-surgery	Treatment may consist of surgery.
 ex-sway	The trees were swaying in the wind.
 ex-swell	My ankle started to swell after the fall.
+ex-swollen-glands	The doctor noticed swollen glands in his neck.
+ex-syringe	The nurse filled the syringe.
 ex-tail	The detective tailed the suspect for days.
+ex-thanks-to	Thanks to new drugs, they live longer.
+ex-thigh	He has a scar on the back of his thigh.
 ex-throughout	It rained throughout the day.
+ex-tiredness	Unusual tiredness can be a symptom.
+ex-tissue	The doctor took a sample of tissue.
+ex-tongue-depressor	Open wide, I'll use a tongue depressor.
+ex-tourniquet	Put a tourniquet on his arm.
+ex-transplant	Most organ transplants are kidney transplants.
+ex-tuberculosis	Tuberculosis mainly affects the lungs.
 ex-tuck	Tuck your shirt in, please.
 ex-tuck-your-tail	When he saw the big dog, he tucked his tail and ran.
 ex-tusk	Elephants are hunted for their ivory tusks.
+ex-twist	I twisted my knee on the stairs.
+ex-upper-limbs	The disease affects the upper limbs.
+ex-volunteer	The study involved 837 volunteers.
+ex-vomiting	Side effects include vomiting.
 ex-wage	The minimum wage went up this year.
+ex-ward	Which ward are you working in?
 ex-wary	Be wary of strangers online.
 ex-wedge	Put a wedge under the door to keep it open.
+ex-weighing-scales	Step on the weighing scales, please.
+ex-wheelchair	She uses a wheelchair.
 ex-whim	She bought the dress on a whim.
+ex-who	According to the WHO, these cases could be prevented.
+ex-whooping-cough	Babies are vaccinated against whooping cough.
+ex-within	Doctors work within a team.
 ex-work-out	I work out at the gym three times a week.
 ex-worthwhile	The trip was long, but it was worthwhile.
+ex-wound	The doctor will close the wound.
 ex-wrap-up	Let's wrap up the meeting.
 ex-wreck	The storm wrecked several boats.
 ex-wretch	The poor wretch had nowhere to go.
+ex-wrist	I broke my wrist when I fell.
+ex-yet	She was vaccinated, yet she caught the disease.
 ex-yummy	This cake is yummy!
