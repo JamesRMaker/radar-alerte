@@ -7,7 +7,7 @@ import android.view.accessibility.AccessibilityEvent;
 
 /**
  * Mode prison : pendant une session en cours, toute appli non autorisée qui s'ouvre
- * est aussitôt fermée (retour à l'accueil) et remplacée par l'écran « Retourne bosser ».
+ * ou l'écran d'accueil du téléphone ramène aussitôt sur la page de session.
  */
 public class BlockerService extends AccessibilityService {
 
@@ -29,12 +29,11 @@ public class BlockerService extends AccessibilityService {
             return;
         }
         long now = System.currentTimeMillis();
-        if (now - lastBlock < 700) return;
+        if (now - lastBlock < 500) return;
         lastBlock = now;
-        Store.addAttempt(this);
-        performGlobalAction(GLOBAL_ACTION_HOME);
-        Intent i = new Intent(this, BlockActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        // Appli interdite ou écran d'accueil du téléphone : retour direct sur la page de session.
+        Intent i = new Intent(this, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         try { startActivity(i); } catch (Exception ignored) { }
     }
 

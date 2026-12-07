@@ -21,6 +21,7 @@ const B = window.Cultive || (function mock() {
     spotifyConnect() { setTimeout(() => window.onSpotify("connected"), 300); },
     spotifyPlay() { setTimeout(() => window.onSpotify("playing"), 300); },
     spotifyPause() { setTimeout(() => window.onSpotify("paused"), 200); },
+    allowedApps: () => JSON.stringify([["Claude", "#D97757"], ["Chrome", "#4285F4"], ["Messages", "#3E8EF7"], ["Téléphone", "#34A853"], ["WhatsApp", "#25D366"], ["Horloge", "#555"], ["Appareil photo", "#888"]].map(([l, c]) => ({ label: l, pkg: l, icon: "", color: c }))),
     clipboard: () => "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=abc",
     spotifyResolve(l) { setTimeout(() => window.onSpotifyResolved({ uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC", type: "track", title: "Morceau test", image: "" }), 300); },
     version: () => "test",
@@ -135,7 +136,7 @@ const BADGES = [
   ["h50", "📚", "50 heures", "50 h de travail au total", st => st.total >= 3000],
   ["h100", "🎓", "100 heures", "100 h de travail au total", st => st.total >= 6000],
   ["marathon", "🏃", "Marathon", "Une session de 2 h", st => st.longest >= 120],
-  ["zen", "🧘", "Imperturbable", "45 min sans aucune tentation", () => S.sessions.some(s => s.ok && s.min >= 45 && !s.attempts)],
+  ["nuit", "🦉", "Couche-tard", "Une session finie après 23 h", () => S.sessions.some(s => s.ok && new Date(s.start + s.min * 60000).getHours() >= 23)],
   ["serie_ok", "💪", "Jamais d'abandon", "10 sessions réussies d'affilée", st => st.bestRunOk >= 10],
   ["matin", "🌅", "Lève-tôt", "Une session commencée avant 8 h", () => S.sessions.some(s => s.ok && new Date(s.start).getHours() < 8)],
   ["jardin10", "🌻", "Beau jardin", "10 plantes dans le jardin", st => st.plants >= 10],
@@ -406,10 +407,10 @@ function showSession() {
       <div class="time" id="sTime">--:--</div>
       <div class="bar"><i id="sBar" style="width:0%"></i></div>
       <div class="sub" id="sEnd"></div>
-      <div class="tempt" id="sTempt"></div>
       <div class="chips sounds" id="sSnds">${SOUNDS.map(([k, e, n]) => `<button class="chip sm ${k === S.sound && musicIdx < 0 ? "on" : ""}" data-k="${k}">${e} ${n}</button>`).join("")}</div>
       <div class="music" id="sMusic">${musicButtons()}</div>
-      <div class="apps"><button class="btn light" data-app="com.anthropic.claude">Claude</button><button class="btn light" data-app="com.android.chrome">Chrome</button></div>
+      <div class="appgrid">${sessionApps().map(a => `<button class="appb" data-app="${esc(a.pkg)}">
+        ${a.icon ? `<img src="${a.icon}" alt="">` : `<span class="noic" style="background:${a.color || "#2F6B4F"}">${esc(a.label[0])}</span>`}<span>${esc(a.label)}</span></button>`).join("")}</div>
       <div class="squote">« ${esc(quoteOfDay()[0])} »</div>
       <button class="quit" id="sQuit">Abandonner…</button>
     </div>`;
@@ -436,7 +437,7 @@ function tick() {
   const now = Date.now(), total = (s.prior + s.minutes) * 60000;
   const doneMs = s.prior * 60000 + (now - s.start);
   const g = Math.min(1, doneMs / total);
-  const wilt = Math.min(.6, (s.attempts || 0) * .12);
+  const wilt = 0;
   $("#sTier").innerHTML = tierTag(plant.tier);
   $("#sTest").innerHTML = s.test ? `<div class="testband">🧪 Session test · rien n'est bloqué ni compté</div>` : "";
   $("#sQuit").textContent = s.test ? "Arrêter la session test" : "Abandonner…";
@@ -446,8 +447,7 @@ function tick() {
   $("#sBar").style.width = (g * 100).toFixed(1) + "%";
   $("#sEnd").textContent = `Fin à ${hm(s.end)} · ${fmtMin(s.minutes)}${s.prior ? ` (+ ${s.prior} min déjà faites)` : ""}`;
   $("#sStageName").textContent = `${stageName(g)} · ${Math.floor(g * 100)} %`;
-  $("#sTempt").textContent = s.attempts ? `😈 ${s.attempts} tentation${s.attempts > 1 ? "s" : ""} repoussée${s.attempts > 1 ? "s" : ""} — ta plante en souffre un peu` : "";
-  const key = `${s.plantId}|${Math.round(g * 1000)}|${s.attempts}`;
+  const key = `${s.plantId}|${Math.round(g * 1000)}`;
   if (key !== lastDraw) { lastDraw = key; $("#sStage").innerHTML = drawPlant(plant, g, wilt, { sway: true }); }
 }
 
@@ -579,6 +579,12 @@ function showResult(kind, plant, total, fresh, newLevel, sms) {
     <button class="btn light" id="rHome">${kind === "dead" ? "Recommencer" : "Retour"}</button></div>`;
   const f = $("#rFiche"); if (f) f.onclick = () => { setTab("garden"); openFiche(plant.id); };
   $("#rHome").onclick = () => setTab("home");
+}
+
+let appsCache = null;
+function sessionApps() {
+  if (!appsCache) { try { appsCache = JSON.parse(B.allowedApps()); } catch (e) { appsCache = []; } }
+  return appsCache;
 }
 
 // ═════════════════════════ Musique (Spotify en arrière-plan) ═════════════════════════
@@ -805,7 +811,7 @@ function bindProgress() {
 }
 
 // ═════════════════════════ Réglages ═════════════════════════
-const ALLOWED_LABELS = ["Claude", "Chrome", "Messages", "Téléphone", "WhatsApp", "Horloge"];
+const ALLOWED_LABELS = ["Claude", "Chrome", "Messages", "Téléphone", "WhatsApp", "Horloge", "Appareil photo"];
 function permRows() {
   const p = perms();
   const rows = [
@@ -861,7 +867,7 @@ function viewSettings() {
       <div class="label">Volume</div><input type="range" id="vol" min="0" max="1" step="0.05" value="${S.volume}"></div>
     <div class="card stack"><h3>Applis autorisées pendant une session</h3>
       <div class="applist">${ALLOWED_LABELS.map(a => `<span>${a}</span>`).join("")}</div>
-      <p class="small muted" style="margin:0">Tout le reste est bloqué jusqu'à la fin de la session. Les appels restent toujours possibles.</p></div>
+      <p class="small muted" style="margin:0">Tout le reste est bloqué jusqu'à la fin de la session, y compris l'écran d'accueil du téléphone : tu reviens toujours sur la page de session. Les appels restent possibles.</p></div>
     <div class="card stack"><h3>Phrase d'abandon</h3><div class="phrase">${esc(ABANDON_PHRASE)}</div></div>
     <p class="small muted center">Cultive · version ${esc(B.version())}</p></div>`;
 }
@@ -957,7 +963,7 @@ const sheetOpen = () => $("#sheet").classList.contains("on");
 window.goBack = () => {
   if (sheetOpen()) { closeSheet(); return true; }
   if (!S.onboarded && setupStep > 0) { setupStep--; render(); return true; }
-  if (session().status === "running") return false;
+  if (session().status === "running") return true;   // pendant une session, on reste sur la page de session
   if (tab !== "home") { setTab("home"); return true; }
   return false;
 };

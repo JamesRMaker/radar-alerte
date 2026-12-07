@@ -41,15 +41,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".BlockActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:screenOrientation="portrait"
-            android:taskAffinity="fr.cultive.block"
-            android:theme="@style/BlockTheme" />
-
         <service
             android:name=".SessionService"
             android:exported="false"

@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Cultive</string>
     <string name="blocker_label">Cultive – mode prison</string>
-    <string name="blocker_desc">Pendant une session de travail que tu as lancée, Cultive renvoie vers l\'écran d\'accueil quand tu ouvres une appli qui n\'est pas autorisée (seules Claude, Chrome, Messages, Téléphone, WhatsApp et Horloge restent ouvertes). En dehors des sessions, rien n\'est bloqué.</string>
+    <string name="blocker_desc">Pendant une session de travail que tu as lancée, Cultive te ramène sur la page de session dès que tu ouvres une appli qui n\'est pas autorisée ou l\'écran d\'accueil (seules Claude, Chrome, Messages, Téléphone, WhatsApp, Horloge et l\'appareil photo restent ouvertes). En dehors des sessions, rien n\'est bloqué.</string>
     <string name="widget_desc">Ta série, ton temps du jour et un bouton pour lancer une session</string>
 </resources>

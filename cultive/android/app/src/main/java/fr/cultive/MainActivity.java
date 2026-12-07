@@ -304,6 +304,21 @@ public class MainActivity extends Activity {
         return url;
     }
 
+    private static String iconData(android.graphics.drawable.Drawable d) {
+        try {
+            int size = 112;
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(b);
+            d.setBounds(0, 0, size, size);
+            d.draw(cv);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            return "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private String fetch(String url) {
         HttpURLConnection c = null;
         try {
@@ -540,6 +555,26 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
                 js("window.onSpotifyResolved && window.onSpotifyResolved(" + o + ")");
             }).start();
+        }
+
+        /** Applis autorisées installées, avec leur vraie icône, pour la page de session. */
+        @JavascriptInterface public String allowedApps() {
+            JSONArray arr = new JSONArray();
+            PackageManager pm = getPackageManager();
+            for (String[] app : Allowed.SESSION_APPS) {
+                for (int i = 1; i < app.length; i++) {
+                    if (pm.getLaunchIntentForPackage(app[i]) == null) continue;
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("label", app[0]);
+                        o.put("pkg", app[i]);
+                        o.put("icon", iconData(pm.getApplicationIcon(app[i])));
+                        arr.put(o);
+                    } catch (Exception ignored) { }
+                    break;
+                }
+            }
+            return arr.toString();
         }
 
         @JavascriptInterface public String version() {

@@ -31,8 +31,21 @@ final class Allowed {
         // WhatsApp
         "com.whatsapp", "com.whatsapp.w4b",
         // Horloge
-        "com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock"
+        "com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock",
+        // Appareil photo (pour prendre des photos depuis Claude)
+        "com.sec.android.app.camera", "com.google.android.GoogleCamera", "com.android.camera", "com.android.camera2"
     ));
+
+    /** Les applis affichées sur la page de session : nom + paquets possibles (le premier installé gagne). */
+    static final String[][] SESSION_APPS = {
+        {"Claude", "com.anthropic.claude"},
+        {"Chrome", "com.android.chrome"},
+        {"Messages", "com.samsung.android.messaging", "com.google.android.apps.messaging"},
+        {"Téléphone", "com.samsung.android.dialer", "com.google.android.dialer", "com.android.dialer"},
+        {"WhatsApp", "com.whatsapp", "com.whatsapp.w4b"},
+        {"Horloge", "com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock"},
+        {"Appareil photo", "com.sec.android.app.camera", "com.google.android.GoogleCamera", "com.android.camera2", "com.android.camera"},
+    };
 
     /** Le strict nécessaire du système (barre de notifications, partage, choix de fichiers…). */
     static final Set<String> SYSTEM = new HashSet<>(Arrays.asList(
@@ -60,8 +73,13 @@ final class Allowed {
         return launchers;
     }
 
+    /** Applis autorisées pendant une session (l'écran d'accueil du téléphone, lui, ne l'est pas). */
     static boolean isAllowed(Context c, String pkg) {
         if (pkg == null) return true;
-        return CHOSEN.contains(pkg) || SYSTEM.contains(pkg) || launchers(c).contains(pkg);
+        return CHOSEN.contains(pkg) || SYSTEM.contains(pkg);
+    }
+
+    static boolean isLauncher(Context c, String pkg) {
+        return pkg != null && launchers(c).contains(pkg);
     }
 }
