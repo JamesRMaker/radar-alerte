@@ -237,3 +237,15 @@ input[type=range] { width: 100%; accent-color: var(--green); }
 .slot .d { font-size: 12px; color: var(--muted); }
 .act { flex: none; padding: 9px 13px; border-radius: 12px; background: var(--deep); color: #fff; font-weight: 700; font-size: 13.5px; }
 .act.ghosty { background: #EAE6DA; color: var(--deep); }
+/* Roulette de durée */
+.wheels { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; height: 220px;
+  background: #F7F5EE; border-radius: 20px; overflow: hidden; }
+.wheels .band { position: absolute; left: 14px; right: 14px; top: 50%; height: 44px; margin-top: -22px; border-radius: 14px;
+  background: var(--card); box-shadow: 0 1px 6px rgba(30, 58, 44, .1); pointer-events: none; }
+.wheel { position: relative; z-index: 1; height: 220px; width: 84px; overflow-y: scroll; scroll-snap-type: y mandatory;
+  padding: 88px 0; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.wheel::-webkit-scrollbar { display: none; }
+.wi { height: 44px; line-height: 44px; text-align: center; font-size: 26px; font-weight: 600; color: var(--muted);
+  scroll-snap-align: center; font-variant-numeric: tabular-nums; transition: color .15s; }
+.wi.on { color: var(--deep); font-weight: 800; }
+.wheels .unit { position: relative; z-index: 1; font-weight: 700; color: var(--deep); font-size: 16px; margin-right: 10px; }

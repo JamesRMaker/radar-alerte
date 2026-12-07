@@ -218,13 +218,7 @@ function viewHome() {
   const st = stats(), h = new Date().getHours();
   const hello = h < 5 ? "Bonne nuit" : h < 18 ? "Bonjour" : "Bonsoir";
   const dur = S.duration;
-  const np = nextPlant(dur);
   const earned = Math.floor(st.today / 2);
-  let hint = "";
-  if (np.locked && np.locked.tier > maxTierFor(dur)) {
-    hint = `<div class="hint">🔒 Prochaine nouvelle plante : <b>${TIERS[np.locked.tier].nom}</b>. Choisis au moins <b>${fmtMin(TIERS[np.locked.tier].min)}</b> pour la débloquer.</div>`;
-  }
-  if (dur < TIERS[1].min) hint = `<div class="hint">⚠️ Moins de ${fmtMin(TIERS[1].min)} : aucune plante ne poussera pendant cette session.</div>`;
   const recordPct = st.record ? Math.min(100, st.week / st.record * 100) : (st.week ? 100 : 0);
   return `<div class="page">
     <div class="top">
@@ -234,19 +228,10 @@ function viewHome() {
     ${quoteCard()}
 
     <div class="card">
-      <div class="next">
-        <div class="pic">${drawPlant(np.plant, 1, 0)}</div>
-        <div class="grow">
-          <div class="small muted">${np.isNew ? "Tu vas faire pousser" : "Tu vas refaire pousser"}</div>
-          <div class="name">${esc(np.plant.nom)}</div>
-          <div class="latin">${esc(np.plant.latin)}</div>
-          <div style="margin-top:6px">${tierTag(np.plant.tier)} ${np.isNew ? `<span class="tag" style="background:var(--amber);color:var(--deep)">Nouvelle !</span>` : ""}</div>
-        </div>
-      </div>
-      ${hint}
-      <div class="label" style="margin-top:16px">Durée (impossible de raccourcir une fois lancée)</div>
-      <div class="chips" id="durs">${DURATIONS.map(m => `<button class="chip ${m === dur ? "on" : ""}" data-m="${m}">${fmtMin(m)}</button>`).join("")}
-        <button class="chip ${DURATIONS.includes(dur) ? "" : "on"}" id="durOther">${DURATIONS.includes(dur) ? "Autre…" : fmtMin(dur)}</button></div>
+      <div id="planBox">${planCard(dur)}</div>
+      <div class="label" style="margin-top:16px">Durée de la session</div>
+      ${wheelHtml(dur)}
+      <div class="small muted center" style="margin-top:6px">Impossible de raccourcir une fois lancée</div>
       <div class="label" style="margin-top:16px">Ambiance sonore</div>
       <div class="chips" id="snds">${SOUNDS.map(([k, e, n]) => `<button class="chip sm ${k === S.sound ? "on" : ""}" data-k="${k}">${e} ${n}</button>`).join("")}</div>
       <div class="row between" style="margin-top:16px"><div class="label" style="margin:0">Ma musique pour les pauses</div><button class="link small" id="editMusic">Modifier</button></div>
@@ -271,21 +256,76 @@ function viewHome() {
   </div>`;
 }
 
+/** Plante prévue pour la durée choisie (et ce qu'il faut pour la suivante). */
+function planCard(dur) {
+  const np = nextPlant(dur);
+  const t = maxTierFor(dur);
+  let hint = "";
+  if (dur < TIERS[1].min) hint = `<div class="hint">⚠️ Moins de ${fmtMin(TIERS[1].min)} : aucune plante ne poussera pendant cette session.</div>`;
+  else if (np.locked && np.locked.tier > t) {
+    hint = `<div class="hint">🔒 Prochaine nouvelle plante : <b>${TIERS[np.locked.tier].nom}</b>. Choisis au moins <b>${fmtMin(TIERS[np.locked.tier].min)}</b> pour la découvrir.</div>`;
+  }
+  return `<div class="next">
+      <div class="pic">${dur < TIERS[1].min ? mysterySvg() : drawPlant(np.plant, 1, 0)}</div>
+      <div class="grow">
+        <div class="small muted">${dur < TIERS[1].min ? "Pas de plante" : np.isNew ? "Tu vas faire pousser" : "Tu vas refaire pousser"}</div>
+        <div class="name">${dur < TIERS[1].min ? "—" : esc(np.plant.nom)}</div>
+        <div class="latin">${dur < TIERS[1].min ? "" : esc(np.plant.latin)}</div>
+        <div style="margin-top:6px">${dur < TIERS[1].min ? "" : tierTag(np.plant.tier)} ${np.isNew && dur >= TIERS[1].min ? `<span class="tag" style="background:var(--amber);color:var(--deep)">Nouvelle !</span>` : ""}</div>
+      </div>
+    </div>${hint}`;
+}
+
+// ───────── Roulette heures / minutes (comme l'horloge) ─────────
+const ROW = 44;
+const MAX_H = 10;
+function wheelHtml(dur) {
+  const hs = [], ms = [];
+  for (let h = 0; h <= MAX_H; h++) hs.push(`<div class="wi">${h}</div>`);
+  for (let m = 0; m < 60; m++) ms.push(`<div class="wi">${pad(m)}</div>`);
+  return `<div class="wheels"><div class="band"></div>
+    <div class="wheel" id="wH" data-v="${Math.floor(dur / 60)}">${hs.join("")}</div><span class="unit">h</span>
+    <div class="wheel" id="wM" data-v="${dur % 60}">${ms.join("")}</div><span class="unit">min</span></div>`;
+}
+function bindWheels() {
+  const wH = $("#wH"), wM = $("#wM");
+  if (!wH) return;
+  const paint = w => {
+    const c = w.scrollTop / ROW;
+    w.querySelectorAll(".wi").forEach((el, i) => {
+      const d = Math.min(3, Math.abs(i - c));
+      el.style.opacity = String(1 - d * .28);
+      el.style.transform = `scale(${1 - d * .12})`;
+      el.classList.toggle("on", d < .5);
+    });
+  };
+  const val = w => Math.max(0, Math.round(w.scrollTop / ROW));
+  [wH, wM].forEach(w => {
+    w.scrollTop = (+w.dataset.v) * ROW;
+    paint(w);
+    let t = null;
+    w.addEventListener("scroll", () => {
+      requestAnimationFrame(() => paint(w));
+      clearTimeout(t);
+      t = setTimeout(() => {
+        let d = val(wH) * 60 + val(wM);
+        if (d < 1) { d = 1; wM.scrollTo({ top: ROW, behavior: "smooth" }); }
+        if (d !== S.duration) {
+          S.duration = d; save();
+          $("#planBox").innerHTML = planCard(d);
+          $("#go").textContent = "▶ Lancer " + fmtMin(d);
+          B.vibrate(8);
+        }
+      }, 140);
+    }, { passive: true });
+  });
+}
+
 function lostInfo() {
   try { return JSON.parse(B.usageToday()); } catch (e) { return { ok: false }; }
 }
 function bindHome() {
-  document.querySelectorAll("#durs [data-m]").forEach(b => b.onclick = () => { S.duration = +b.dataset.m; save(); render(); });
-  $("#durOther").onclick = () => openSheet(`<div class="inner stack"><h2>Autre durée</h2>
-      <input class="field" id="customMin" type="number" inputmode="numeric" min="10" max="600" placeholder="Minutes (10 à 600)" value="${DURATIONS.includes(S.duration) ? "" : S.duration}">
-      <button class="btn primary" id="okMin">Valider</button></div>`, () => {
-    $("#okMin").onclick = () => {
-      const m = Math.round(+$("#customMin").value);
-      if (!(m >= 10 && m <= 600)) { toast("Entre 10 et 600 minutes"); return; }
-      S.duration = m; save(); closeSheet(); render();
-    };
-    setTimeout(() => $("#customMin").focus(), 300);
-  });
+  bindWheels();
   document.querySelectorAll("#snds [data-k]").forEach(b => b.onclick = () => {
     S.sound = b.dataset.k; save();
     document.querySelectorAll("#snds .chip").forEach(c => c.classList.toggle("on", c === b));
@@ -934,7 +974,7 @@ window.onResumeApp = () => {
 window.onQuick = () => { };
 
 // ═════════════════════════ Démarrage ═════════════════════════
-if (S.duration < 30) S.duration = 30;
+if (!(S.duration >= 1)) S.duration = 30;
 if (!SOUNDS.some(([k]) => k === S.sound)) S.sound = "video";
 if (!Array.isArray(S.music)) S.music = [];
 if (!S.volFix) { S.volume = 1; S.volFix = 1; }   // son plus fort par défaut (v5)
