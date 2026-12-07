@@ -100,7 +100,7 @@ public class SessionService extends Service {
             Notification n = new Notification.Builder(this, CH_DONE)
                 .setSmallIcon(R.drawable.ic_launcher_fg)
                 .setContentTitle(Store.isTest(this) ? "Session test terminée 🧪" : "Session terminée ! 🌸")
-                .setContentText(Store.plantName(this) + " a fleuri. Viens la mettre dans ton jardin.")
+                .setContentText(Store.plantName(this) + " a fleuri. Viens la découvrir !")
                 .setAutoCancel(true)
                 .setContentIntent(openApp())
                 .build();

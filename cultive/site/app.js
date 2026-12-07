@@ -168,14 +168,14 @@ function maxTierFor(minutes) {
   return t;
 }
 function nextPlant(minutes) {
+  // La durée fixe la rareté (30 min → commune … 8 h → légendaire) ;
+  // dans cette rareté, on découvre les espèces dans l'ordre, puis elles repoussent.
   const owned = new Set(S.garden.filter(g => !g.dead).map(g => g.id));
-  const next = PLANTS.find(p => !owned.has(p.id));
-  const maxT = maxTierFor(minutes);
-  if (next && next.tier <= maxT) return { plant: next, isNew: true, locked: null };
-  // Toutes les espèces accessibles sont déjà là : on en refait pousser une (choix stable).
-  const pool = PLANTS.filter(p => owned.has(p.id) && p.tier <= maxT);
-  const pick = pool.length ? pool[(S.garden.length * 7 + 3) % pool.length] : PLANTS[0];
-  return { plant: pick, isNew: !owned.has(pick.id), locked: next };
+  const t = maxTierFor(minutes);
+  const list = PLANTS.filter(p => p.tier === t);
+  const next = list.find(p => !owned.has(p.id));
+  if (next) return { plant: next, isNew: true, locked: null };
+  return { plant: list[(S.garden.length * 7 + 3) % list.length], isNew: false, locked: null };
 }
 
 // ═════════════════════════ Navigation ═════════════════════════
@@ -266,13 +266,15 @@ function planCard(dur) {
   else if (np.locked && np.locked.tier > t) {
     hint = `<div class="hint">🔒 Prochaine nouvelle plante : <b>${TIERS[np.locked.tier].nom}</b>. Choisis au moins <b>${fmtMin(TIERS[np.locked.tier].min)}</b> pour la découvrir.</div>`;
   }
+  // Aucun spoil : on ne montre que la rareté, la plante se découvre en poussant.
+  const none = dur < TIERS[1].min;
   return `<div class="next">
-      <div class="pic">${dur < TIERS[1].min ? mysterySvg() : drawPlant(np.plant, 1, 0)}</div>
+      <div class="pic">${mysterySvg()}</div>
       <div class="grow">
-        <div class="small muted">${dur < TIERS[1].min ? "Pas de plante" : np.isNew ? "Tu vas faire pousser" : "Tu vas refaire pousser"}</div>
-        <div class="name">${dur < TIERS[1].min ? "—" : esc(np.plant.nom)}</div>
-        <div class="latin">${dur < TIERS[1].min ? "" : esc(np.plant.latin)}</div>
-        <div style="margin-top:6px">${dur < TIERS[1].min ? "" : tierTag(np.plant.tier)} ${np.isNew && dur >= TIERS[1].min ? `<span class="tag" style="background:var(--amber);color:var(--deep)">Nouvelle !</span>` : ""}</div>
+        <div class="small muted">${none ? "Pas de plante" : "Tu vas faire pousser"}</div>
+        <div class="name">${none ? "—" : `Une plante ${TIERS[np.plant.tier].nom.toLowerCase()}`}</div>
+        <div class="latin">${none ? "" : np.isNew ? "Espèce encore jamais vue : surprise !" : "Une espèce déjà dans ton jardin"}</div>
+        <div style="margin-top:6px">${none ? "" : tierTag(np.plant.tier)} ${np.isNew && !none ? `<span class="tag" style="background:var(--amber);color:var(--deep)">Nouvelle !</span>` : ""}</div>
       </div>
     </div>${hint}`;
 }
@@ -378,7 +380,7 @@ function startSession(minutes, isContinue, test) {
     plant = nextPlant(test ? S.duration : minutes).plant;
   }
   B.setSound(S.sound, S.volume);
-  if (!B.startSession(minutes, plant.id, plant.nom, prior, !!test)) { toast("Une session est déjà en cours"); }
+  if (!B.startSession(minutes, plant.id, "Ta plante " + TIERS[plant.tier].nom.toLowerCase(), prior, !!test)) { toast("Une session est déjà en cours"); }
   save();
   B.vibrate(60);
   showSession();
@@ -441,8 +443,8 @@ function tick() {
   $("#sTier").innerHTML = tierTag(plant.tier);
   $("#sTest").innerHTML = s.test ? `<div class="testband">🧪 Session test · rien n'est bloqué ni compté</div>` : "";
   $("#sQuit").textContent = s.test ? "Arrêter la session test" : "Abandonner…";
-  $("#sName").textContent = plant.nom;
-  $("#sLatin").textContent = plant.latin;
+  $("#sName").textContent = g < .9 ? "Plante mystère" : "Elle va bientôt fleurir…";
+  $("#sLatin").textContent = "Tu la découvriras à la fin de la session";
   $("#sTime").textContent = fmtClock(s.end - now);
   $("#sBar").style.width = (g * 100).toFixed(1) + "%";
   $("#sEnd").textContent = `Fin à ${hm(s.end)} · ${fmtMin(s.minutes)}${s.prior ? ` (+ ${s.prior} min déjà faites)` : ""}`;
@@ -718,7 +720,7 @@ function openFiche(id) {
   if (!mine.length) {
     openSheet(`<div class="fiche-hero">${mysterySvg()}</div>
       <div class="inner center stack"><h2>Plante encore inconnue</h2>${tierTag(p.tier)}
-      <p class="muted">Fais pousser les plantes précédentes pour la découvrir.<br>Les plantes ${TIERS[p.tier].nom.toLowerCase()}s demandent des sessions d'au moins <b>${fmtMin(TIERS[p.tier].min)}</b>.</p></div>`);
+      <p class="muted">Pour découvrir les plantes ${TIERS[p.tier].nom.toLowerCase()}s, fais une session de <b>${fmtMin(TIERS[p.tier].min)}</b>${p.tier < 5 ? ` à <b>${fmtMin(TIERS[p.tier + 1].min - 1)}</b>` : " ou plus"}. Elles arrivent dans l'ordre, une nouvelle à chaque session réussie.</p></div>`);
     return;
   }
   const first = Math.min(...mine.map(g => g.t));
@@ -906,7 +908,7 @@ function viewSetup() {
   const w = S.witness;
   const steps = [
     `<div class="center" style="padding-top:20px">
-       <div style="max-width:220px;margin:0 auto">${drawPlant(PLANTS[0], 1, 0, { glow: true })}</div>
+       <div style="max-width:220px;margin:0 auto">${drawPlant(PLANTS[0], .17, 0, { glow: true })}</div>
        <h1 style="margin-top:6px">Cultive</h1>
        <p class="muted" style="font-size:16.5px;line-height:1.5">Chaque session de travail fait pousser une plante.<br>Pendant la session, les applis qui distraient sont bloquées.<br>Si tu abandonnes, ta plante fane… et ton témoin est prévenu.</p>
        <p class="muted small">40 espèces à collectionner, des plus communes aux plus légendaires.</p>
