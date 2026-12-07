@@ -377,7 +377,7 @@ function startSession(minutes, isContinue, test) {
     plant = nextPlant(prior + minutes).plant;
   } else {
     S.chain = null;
-    plant = nextPlant(test ? S.duration : minutes).plant;
+    plant = test ? PLANT_BY_ID.tournesol : nextPlant(minutes).plant;   // session test : toujours le tournesol (aucun spoil)
   }
   B.setSound(S.sound, S.volume);
   if (!B.startSession(minutes, plant.id, "Ta plante " + TIERS[plant.tier].nom.toLowerCase(), prior, !!test)) { toast("Une session est déjà en cours"); }
