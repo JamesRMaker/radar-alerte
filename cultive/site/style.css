@@ -249,3 +249,6 @@ input[type=range] { width: 100%; accent-color: var(--green); }
   scroll-snap-align: center; font-variant-numeric: tabular-nums; transition: color .15s; }
 .wi.on { color: var(--deep); font-weight: 800; }
 .wheels .unit { position: relative; z-index: 1; font-weight: 700; color: var(--deep); font-size: 16px; margin-right: 10px; }
+/* Légère oscillation de la plante pendant la session */
+@keyframes sway { 0% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.4deg); } 100% { transform: rotate(-1.2deg); } }
+.sway { animation: sway 6.5s ease-in-out infinite; }

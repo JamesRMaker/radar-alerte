@@ -119,6 +119,7 @@ final class Sound {
         // États des générateurs
         double b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0; // bruit rose
         double brown = 0, lp = 0, hp = 0, prevPink = 0;
+        double wHp = 0, wPrev = 0, wLp = 0;  // bruit blanc doux
         double t = 0;
         double fade = 0;                // fondu d'entrée
         // Gouttes / crépitements / oiseaux
@@ -202,13 +203,21 @@ final class Sound {
                         s = wind * 0.7 + bird * 0.25;
                         break;
                     }
+                    case "blanc": {
+                        // Bruit rose sans les basses profondes (passe-haut ~150 Hz) et adouci dans les aigus :
+                        // il « porte » bien dans des écouteurs ouverts sans les faire saturer.
+                        wHp = 0.979 * (wHp + pink - wPrev);
+                        wPrev = pink;
+                        wLp += (wHp - wLp) * 0.55;
+                        s = wLp * 1.7;
+                        break;
+                    }
                     default: // "brun"
                         s = br * 0.9;
                 }
                 t += 1.0 / RATE;
                 if (fade < 1) fade += 1.0 / (RATE * 2.0);
-                double v = s * vol * fade;
-                if (v > 1) v = 1; else if (v < -1) v = -1;
+                double v = Math.tanh(s * vol * fade) * 0.95;   // jamais d'écrêtage brutal (= pas de grésillement)
                 buf[i] = (short) (v * 30000);
             }
             try { track.write(buf, 0, buf.length); } catch (Exception e) { break; }

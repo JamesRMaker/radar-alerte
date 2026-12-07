@@ -32,7 +32,7 @@ const KEY = "cultive.v1";
 const ABANDON_PHRASE = "J'abandonne ma session et je laisse mourir ma plante.";
 const DURATIONS = [30, 45, 60, 90, 120, 240, 360, 480];
 const TEST_MIN = 2;
-const SOUNDS = [["aucun", "🔇", "Silence"], ["video", "🎧", "Mon bruit blanc"]];
+const SOUNDS = [["aucun", "🔇", "Silence"], ["video", "🎧", "Mon bruit blanc"], ["blanc", "🌬️", "Bruit blanc doux"]];
 const MUSIC_SLOTS = 4;
 
 function defaults() {
@@ -447,8 +447,8 @@ function tick() {
   $("#sEnd").textContent = `Fin à ${hm(s.end)} · ${fmtMin(s.minutes)}${s.prior ? ` (+ ${s.prior} min déjà faites)` : ""}`;
   $("#sStageName").textContent = `${stageName(g)} · ${Math.floor(g * 100)} %`;
   $("#sTempt").textContent = s.attempts ? `😈 ${s.attempts} tentation${s.attempts > 1 ? "s" : ""} repoussée${s.attempts > 1 ? "s" : ""} — ta plante en souffre un peu` : "";
-  const key = `${s.plantId}|${Math.round(g * 200)}|${s.attempts}`;
-  if (key !== lastDraw) { lastDraw = key; $("#sStage").innerHTML = drawPlant(plant, g, wilt); }
+  const key = `${s.plantId}|${Math.round(g * 1000)}|${s.attempts}`;
+  if (key !== lastDraw) { lastDraw = key; $("#sStage").innerHTML = drawPlant(plant, g, wilt, { sway: true }); }
 }
 
 function showAbandon() {

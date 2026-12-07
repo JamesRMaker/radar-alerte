@@ -105,7 +105,9 @@
       const L = d.size * s;
       let p = "";
       const rings = d.lush ? [[1, 7], [.8, 6], [.62, 6], [.45, 5], [.3, 5]] : [[1, 5], [.78, 5], [.56, 5], [.36, 4]];
+      const shown = Math.max(1, Math.ceil(rings.length * Math.min(1, s * 1.15)));
       rings.forEach(([k, n], j) => {
+        if (j < rings.length - shown) return;      // les pétales extérieurs s'ouvrent en dernier
         const col = C(mix(d.c1, d.c2, j / rings.length));
         for (let i = 0; i < n; i++) {
           const a = 360 * i / n + j * 23;
@@ -223,10 +225,14 @@
     // feuilles de base
     const nl = d.type === "iris" ? 5 : 4;
     for (let i = 0; i < nl; i++) {
-      const side = i % 2 ? 1 : -1, len = (d.type === "iris" ? 70 : 32) * clamp(grow * 1.4);
-      if (len < 2) continue;
-      const ang = d.type === "iris" ? -90 + side * (8 + i * 5) + w * side * 40 : -90 + side * (40 + i * 10) + w * side * 50;
-      back += leaf(100 + side * 3, GROUND, ang, len, C(d.leaf), d.type === "iris" ? .12 : .38);
+      // chaque feuille sort à son tour, puis s'étale en s'ouvrant
+      const u = ease((grow - i * .14) / .35);
+      if (u <= .02) continue;
+      const side = i % 2 ? 1 : -1, len = (d.type === "iris" ? 70 : 32) * u;
+      const open = d.type === "iris" ? (8 + i * 5) : (40 + i * 10);
+      const ang = -90 + side * (open * (.35 + .65 * u)) + w * side * (d.type === "iris" ? 40 : 50);
+      const wid = (d.type === "iris" ? .12 : .38) * (.45 + .55 * u);
+      back += leaf(100 + side * 3, GROUND, ang, len, C(mix("#A8C98A", d.leaf, .4 + .6 * u)), wid);
     }
     for (let k = 0; k < n; k++) {
       const off = n === 1 ? 0 : (k - (n - 1) / 2) * (n === 2 ? 30 : 22);
@@ -241,9 +247,11 @@
       const nL = d.type === "spike" ? 2 : 3;
       for (let j = 1; j <= nL; j++) {
         const t = j / (nL + 1.3);
-        if (grow < t * .9) continue;
+        const u = ease((grow - t * .75) / .3);
+        if (u <= .02) continue;
         const pt = sp.at(t), side = (j + k) % 2 ? 1 : -1;
-        back += leaf(pt.x, pt.y, -90 + side * (55 + w * 35), (d.type === "spike" ? 14 : 22) * clamp(grow * 1.3), C(d.leaf), d.type === "spike" ? .2 : .38);
+        const ang = -90 + side * ((15 + 40 * u) + w * 35);
+        back += leaf(pt.x, pt.y, ang, (d.type === "spike" ? 14 : 22) * u, C(mix("#A8C98A", d.leaf, .4 + .6 * u)), (d.type === "spike" ? .2 : .38) * (.5 + .5 * u));
       }
       // fleur
       const tilt = droop * 1.1 + off * .4;
@@ -268,11 +276,20 @@
         }
         continue;
       }
+      const budT = clamp((grow - .62) / .3);
       if (bloom <= 0) {
-        if (grow > .7) front += `<ellipse cx="${R(x1)}" cy="${R(y1 - 3)}" rx="4" ry="6" fill="${C(mix(d.leaf, d.c1, .35))}" transform="rotate(${R(tilt)} ${R(x1)} ${R(y1)})"/>`;
+        if (budT > 0) {
+          const bs = .4 + .6 * budT;
+          front += `<g transform="translate(${R(x1)} ${R(y1)}) rotate(${R(tilt)}) scale(${R(bs * 100) / 100})">
+            <ellipse cx="0" cy="-6" rx="4.5" ry="7.5" fill="${C(mix(d.leaf, d.c1, budT * .55))}"/>
+            <path d="M0 0 Q-6 -3 -4.5 -10 Q-2 -5 0 0Z M0 0 Q6 -3 4.5 -10 Q2 -5 0 0Z" fill="${C(d.leaf)}"/></g>`;
+        }
         continue;
       }
-      const sc = .25 + .75 * ease(bloom);
+      const sc = .2 + .8 * ease(bloom);
+      // sépales qui s'écartent sous la fleur
+      front += `<g transform="translate(${R(x1)} ${R(y1)}) rotate(${R(tilt)})">${[-1, 1].map(sx =>
+        `<path d="M0 0 Q${sx * 7} -2 ${R(sx * (6 + 6 * bloom))} ${R(-6 + 10 * bloom)} Q${sx * 3} -1 0 0Z" fill="${C(d.leaf)}"/>`).join("")}</g>`;
       const head = HEADS[d.type] ? HEADS[d.type](d, sc, C, rnd) : HEADS.radial(d, sc, C, rnd);
       const faceTilt = d.type === "tulip" || d.type === "strelitzia" || d.type === "slipper" ? 0 : 0;
       front += `<g transform="translate(${R(x1)} ${R(y1)}) rotate(${R(tilt + faceTilt)})">${head}</g>`;
@@ -292,10 +309,12 @@
       const a = Math.PI * (i / 8), r = W * (.55 + rnd() * .35);
       blobs.push([100 + Math.cos(a) * W * .75, GROUND - H * .55 - Math.sin(a) * H * .42 + w * 14, r * .62]);
     }
-    blobs.push([100, GROUND - H * .55 + w * 14, W * .7]);
+    blobs.unshift([100, GROUND - H * .55 + w * 14, W * .7]);
     const leafC = C(d.leaf);
     blobs.forEach(([x, y, r], i) => {
-      p += `<circle cx="${R(x)}" cy="${R(y)}" r="${R(r)}" fill="${i % 3 ? leafC : mix(leafC, "#000000", .12)}"/>`;
+      const u = ease((grow - i * .06) / .3);
+      if (u <= .02) return;
+      p += `<circle cx="${R(x)}" cy="${R(y)}" r="${R(r * u)}" fill="${i % 3 ? leafC : mix(leafC, "#000000", .12)}"/>`;
     });
     if (d.fine) {
       for (let i = 0; i < 40; i++) {
@@ -349,10 +368,12 @@
         const a = 2 * Math.PI * i / 11;
         blobs.push([100 + Math.cos(a) * rw * .6, cy + Math.sin(a) * rh * .55, (.42 + rnd() * .22)]);
       }
-      blobs.push([100, cy, .7]);
+      blobs.unshift([100, cy, .7]);
       blobs.forEach(([x, y, k], i) => {
+        const u = ease((grow - .1 - i * .05) / .3);
+        if (u <= .02) return;
         const base = d.flowers === "blossom" ? mix("#5E8C4F", d.c1, .25 + .75 * bloom) : d.c1;
-        p += `<circle cx="${R(x)}" cy="${R(y)}" r="${R(Math.min(rw, rh) * k)}" fill="${C(i % 3 ? base : mix(base, "#000000", .1))}"/>`;
+        p += `<circle cx="${R(x)}" cy="${R(y)}" r="${R(Math.min(rw, rh) * k * u)}" fill="${C(i % 3 ? base : mix(base, "#000000", .1))}"/>`;
       });
       p += `<ellipse cx="${R(100 - rw * .25)}" cy="${R(cy - rh * .35)}" rx="${R(rw * .35)}" ry="${R(rh * .25)}" fill="#fff" opacity=".08"/>`;
     }
@@ -559,14 +580,35 @@
     return p;
   }
 
-  function sprout(d, g, C) {
-    const t = clamp(g / .25);
-    if (t < .25) {
-      return `<ellipse cx="100" cy="194" rx="5" ry="3.4" fill="${C("#8A6A3E")}"/><path d="M97 193 q3 -2 6 0" stroke="#C9A36A" fill="none"/>`;
+  function sprout(d, g, C) { return germination(d, clamp(g / .25), C); }
+
+  /** t de 0 à 1 : la graine gonfle et se fend, la tige sort en crosse, se redresse, les cotylédons s'ouvrent. */
+  function germination(d, t, C) {
+    const green = C(mix("#C9D98A", d.leaf || "#5E9A4E", clamp((t - .3) / .7)));
+    const coat = C("#8A6A3E");
+    if (t < .3) {
+      const sw = 1 + .25 * clamp(t / .3);
+      let p = `<ellipse cx="100" cy="193.5" rx="${R(5 * sw)}" ry="${R(3.4 * sw)}" fill="${coat}"/>
+        <ellipse cx="98.6" cy="192.5" rx="${R(1.8 * sw)}" ry="1" fill="#B8925E" opacity=".7"/>`;
+      if (t > .15) p += `<path d="M97 193 l2 -1.5 l2 1.2 l2 -1" stroke="#E9DDB8" stroke-width=".9" fill="none"/>`;
+      if (t > .22) p += `<path d="M100 196 q.5 -1.5 1.5 -2.5" stroke="#F1EBD4" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+      return p;
     }
-    const h = 4 + 16 * t;
-    return `<path d="M100 196 Q99 ${R(196 - h / 2)} 100 ${R(196 - h)}" stroke="${C(d.leaf || "#5E9A4E")}" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-      ${leaf(100, 196 - h, -150, 8 * t + 2, C(d.leaf || "#5E9A4E"), .5)}${leaf(100, 196 - h, -30, 8 * t + 2, C(d.leaf || "#5E9A4E"), .5)}`;
+    if (t < .62) {                    // la tige pousse courbée en crosse, la graine encore accrochée
+      const u = (t - .3) / .32, h = 3 + 13 * u, hw = 3 + 3 * u;
+      return `<path d="M100 196 Q99.5 ${R(196 - h)} ${R(100 + hw)} ${R(196 - h)} Q${R(100 + hw * 1.8)} ${R(196 - h)} ${R(100 + hw * 1.9)} ${R(196 - h + 6)}"
+          stroke="${green}" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+        <ellipse cx="${R(100 + hw * 1.9)}" cy="${R(196 - h + 8)}" rx="2.8" ry="3.8" fill="${C(mix("#C9D98A", "#E3CF8E", .5))}"/>
+        <path d="M${R(100 + hw * 1.9 - 3)} ${R(196 - h + 9)} a3 3.5 0 0 0 6 0" fill="${coat}"/>`;
+    }
+    const u = ease((t - .62) / .38), h = 16 + 6 * u;    // redressement + ouverture des cotylédons
+    const lean = 6 * (1 - u), tipX = 100 + lean * .4, tipY = 196 - h;
+    let p = `<path d="M100 196 Q100 ${R(196 - h * .5)} ${R(tipX)} ${R(tipY)}" stroke="${green}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
+    p += leaf(tipX, tipY, -90 - 70 * u - lean * 2, 7 + 3 * u, green, .55);
+    p += leaf(tipX, tipY, -90 + 70 * u - lean * 2, 7 + 3 * u, green, .55);
+    if (u < .7) p += `<ellipse cx="${R(tipX + 1)}" cy="${R(tipY - 6 + 8 * u)}" rx="2.6" ry="3.4" fill="${coat}" opacity="${R(1 - u * 1.3)}"/>`;
+    else p += `<ellipse cx="108" cy="194.5" rx="2.6" ry="1.6" fill="${coat}"/>`;   // l'enveloppe tombée par terre
+    return p;
   }
 
   const RENDER = {
@@ -581,9 +623,19 @@
     const C = c => (wl > 0 ? mix(c, dead ? "#8B7350" : "#9C8B5E", wl * (dead ? .85 : .5)) : c);
     const rnd = seeded(plant.id);
     const g = clamp(growth);
+    const GERM = .2;     // les 20 premiers % : germination
     let body;
-    if (g < .1 && !RENDER[d.type]) body = sprout(d, g, C);
-    else body = (RENDER[d.type] || stemmed)(d, g, wl, C, rnd, dead);
+    if (g < 1 && g < GERM && d.type !== "rafflesia") body = germination(d, g / GERM, C);
+    else {
+      const g2 = d.type === "rafflesia" ? g : .1 + .9 * (g - GERM) / (1 - GERM);
+      body = (RENDER[d.type] || stemmed)(d, g >= 1 ? 1 : g2, wl, C, rnd, dead);
+      // les cotylédons restent un moment à la base, puis disparaissent
+      const fade = 1 - clamp((g2 - .1) / .25);
+      if (fade > 0 && d.type !== "rafflesia" && !dead) {
+        body = `<g opacity="${R(fade)}">${germination(d, 1, C)}</g>` + body;
+      }
+    }
+    if (opts.sway) body = `<g class="sway" style="transform-box:view-box;transform-origin:100px 196px;animation-delay:-${R((Date.now() % 6500) / 1000)}s">${body}</g>`;
     const glow = opts.glow ? `<circle cx="100" cy="120" r="95" fill="url(#glow${uid})"/>` : "";
     const potKind = d.type === "lotus" ? "water" : "pot";
     const vb = opts.viewBox || "0 0 200 240";
