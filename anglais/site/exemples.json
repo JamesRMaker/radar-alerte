@@ -1,4 +1,16 @@
 {
+"12-lead ECG": [
+"We need a [12-lead ECG] now.",
+"Il nous faut un ECG 12 dérivations tout de suite."
+],
+"A&E": [
+"She was taken to [A&E] by ambulance.",
+"Elle a été emmenée aux urgences en ambulance."
+],
+"Aches": [
+"I have a fever and [aches] all over.",
+"J'ai de la fièvre et des courbatures partout."
+],
 "Acquaint": [
 "Are you [acquainted] with my sister?",
 "Tu connais ma sœur ?"
@@ -15,21 +27,121 @@
 "I thought it would be easy, but it's [actually] quite hard.",
 "Je pensais que ce serait facile, mais en fait c'est assez difficile."
 ],
+"Advice": [
+"Smokers get daily [advice] to quit.",
+"Les fumeurs reçoivent des conseils quotidiens pour arrêter."
+],
+"Affect": [
+"This disease mainly [affects] the back.",
+"Cette maladie touche principalement le dos."
+],
+"AIDS": [
+"[AIDS] has killed millions of people.",
+"Le SIDA a tué des millions de personnes."
+],
 "Amidst": [
 "[Amidst] all the chaos, she stayed calm.",
 "Au milieu de tout ce chaos, elle est restée calme."
+],
+"Among": [
+"[Among] them were many children.",
+"Parmi eux, il y avait de nombreux enfants."
+],
+"Anaesthetist": [
+"I'll see the [anaesthetist] next week.",
+"Je verrai l'anesthésiste la semaine prochaine."
+],
+"Ankle": [
+"I think your [ankle] is broken.",
+"Je pense que votre cheville est cassée."
 ],
 "Appoint": [
 "She was [appointed] head of the department.",
 "Elle a été nommée cheffe du service."
 ],
+"Appointment": [
+"I have an [appointment] with the surgeon.",
+"J'ai rendez-vous avec le chirurgien."
+],
 "Back down": [
 "He refused to [back down] during the argument.",
 "Il a refusé de céder pendant la dispute."
 ],
+"Bang": [
+"I [banged] my arm on the door.",
+"Je me suis cogné le bras sur la porte."
+],
+"Bite": [
+"Malaria is spread by mosquito [bites].",
+"Le paludisme se transmet par des piqûres de moustiques."
+],
+"Bladder": [
+"The [bladder] stores urine.",
+"La vessie stocke l'urine."
+],
+"Blood pressure": [
+"[Blood pressure] rises in the morning.",
+"La tension augmente le matin."
+],
+"Blood test": [
+"You need a [blood test].",
+"Vous avez besoin d'une prise de sang."
+],
+"Breast": [
+"Women should have [breast] cancer screening.",
+"Les femmes devraient faire un dépistage du cancer du sein."
+],
+"Breastfeeding": [
+"[Breastfeeding] is good for the baby.",
+"L'allaitement est bon pour le bébé."
+],
+"Breathe in": [
+"Please [breathe in] deeply.",
+"Veuillez inspirer profondément."
+],
+"Breathe out": [
+"Now [breathe out] slowly.",
+"Maintenant, expirez lentement."
+],
+"Bruise": [
+"I've had a [bruise] for two weeks.",
+"J'ai un bleu depuis deux semaines."
+],
 "Carefree": [
 "We spent a [carefree] summer by the sea.",
 "Nous avons passé un été insouciant au bord de la mer."
+],
+"Cast": [
+"He spent six weeks with a [cast].",
+"Il est resté six semaines avec un plâtre."
+],
+"Catch": [
+"She [caught] the disease anyway.",
+"Elle a quand même attrapé la maladie."
+],
+"Catheter": [
+"The patient has a urinary [catheter].",
+"Le patient a une sonde urinaire."
+],
+"Charity": [
+"This [charity] has saved millions of lives.",
+"Cette association a sauvé des millions de vies."
+],
+"Check-up": [
+"I go for a [check-up] every year.",
+"Je fais un bilan de santé tous les ans."
+],
+"Chest X-ray": [
+"The doctor prescribed a [chest X-ray].",
+"Le médecin a prescrit une radio des poumons."
+],
+"Chickenpox": [
+"I had [chickenpox] when I was five.",
+"J'ai eu la varicelle quand j'avais cinq ans."
+],
+"Childbirth": [
+"HIV can be transmitted during [childbirth].",
+"Le VIH peut être transmis pendant l'accouchement."
 ],
 "Clinch": [
 "They [clinched] the deal after hours of talks.",
@@ -39,9 +151,21 @@
 "Sorry, I'm so [clumsy], I spilled my coffee.",
 "Désolé, je suis tellement maladroit, j'ai renversé mon café."
 ],
+"Compulsory": [
+"Eleven vaccines will be [compulsory].",
+"Onze vaccins seront obligatoires."
+],
 "Content": [
 "The [content] of the report is confidential.",
 "Le contenu du rapport est confidentiel."
+],
+"Cotton swab": [
+"The nurse took a sample with a [cotton swab].",
+"L'infirmière a fait un prélèvement avec un écouvillon."
+],
+"Cough": [
+"Cover your mouth when you [cough].",
+"Couvre ta bouche quand tu tousses."
 ],
 "Dashing": [
 "He looked [dashing] in his new suit.",
@@ -55,13 +179,53 @@
 "She's a [dependable] colleague; you can count on her.",
 "C'est une collègue fiable : tu peux compter sur elle."
 ],
+"Despite": [
+"[Despite] an effective vaccine, many people got flu.",
+"Malgré un vaccin efficace, beaucoup de gens ont eu la grippe."
+],
+"Does it hurt?": [
+"Raise your leg. [Does it hurt?]",
+"Levez la jambe. Est-ce que ça fait mal ?"
+],
 "Draft": [
 "I've written a first [draft] of the letter.",
 "J'ai écrit un premier brouillon de la lettre."
 ],
+"Dressing": [
+"The nurse changed the [dressing].",
+"L'infirmière a changé le pansement."
+],
+"Drip": [
+"The patient is on a [drip].",
+"Le patient est sous perfusion."
+],
+"Drop": [
+"There was a [drop] in the number of smokers.",
+"Il y a eu une baisse du nombre de fumeurs."
+],
+"Drug": [
+"Thanks to new [drugs], patients live longer.",
+"Grâce à de nouveaux médicaments, les patients vivent plus longtemps."
+],
+"Earthquake": [
+"The [earthquake] killed 250 people.",
+"Le tremblement de terre a fait 250 morts."
+],
+"Effective": [
+"The MMR vaccine is very [effective].",
+"Le vaccin ROR est très efficace."
+],
+"Elderly": [
+"Only one [elderly] person in four is protected.",
+"Seulement une personne âgée sur quatre est protégée."
+],
 "Engulf": [
 "The house was quickly [engulfed] in flames.",
 "La maison a vite été engloutie par les flammes."
+],
+"ER": [
+"You must go to the [ER] now.",
+"Vous devez aller aux urgences maintenant."
 ],
 "Etch": [
 "That day is [etched] in my memory forever.",
@@ -71,9 +235,17 @@
 "Spread the butter [evenly] on the bread.",
 "Étale le beurre uniformément sur le pain."
 ],
+"Fall": [
+"She had a bad [fall] while skiing.",
+"Elle a fait une mauvaise chute au ski."
+],
 "Fancy": [
 "We had dinner at a [fancy] restaurant.",
 "Nous avons dîné dans un restaurant chic."
+],
+"Fatal": [
+"There were two [fatal] cases of measles.",
+"Il y a eu deux cas mortels de rougeole."
 ],
 "Fathom": [
 "I can't [fathom] why he did that.",
@@ -91,9 +263,17 @@
 "It's a [fledgling] company with only five employees.",
 "C'est une jeune entreprise de seulement cinq employés."
 ],
+"Flu": [
+"I think I've caught the [flu].",
+"Je crois que j'ai attrapé la grippe."
+],
 "Foam": [
 "I'd like a cappuccino with extra [foam].",
 "Je voudrais un cappuccino avec plus de mousse."
+],
+"Forceps": [
+"The surgeon asked for the [forceps].",
+"Le chirurgien a demandé la pince."
 ],
 "Forehead": [
 "She kissed him on the [forehead].",
@@ -111,9 +291,17 @@
 "The proposal [garnered] a lot of support.",
 "La proposition a recueilli beaucoup de soutien."
 ],
+"Gauze pad": [
+"Clean the wound with a [gauze pad].",
+"Nettoie la plaie avec une compresse."
+],
 "Gifted": [
 "He's a [gifted] musician.",
 "C'est un musicien doué."
+],
+"Give birth": [
+"She [gave birth] to a baby girl.",
+"Elle a accouché d'une petite fille."
 ],
 "Give off": [
 "These flowers [give off] a lovely smell.",
@@ -171,6 +359,14 @@
 "He sold us a broken car: [he pulled one over us]!",
 "Il nous a vendu une voiture en panne : il nous a bernés !"
 ],
+"Heart rate": [
+"The doctor checked my [heart rate].",
+"Le médecin a vérifié mon rythme cardiaque."
+],
+"Heatwave": [
+"The 2003 [heatwave] caused many deaths.",
+"La canicule de 2003 a fait de nombreux morts."
+],
 "Heed": [
 "You should [heed] the doctor's advice.",
 "Tu devrais tenir compte des conseils du médecin."
@@ -178,6 +374,14 @@
 "Hefty": [
 "They had to pay a [hefty] fine.",
 "Ils ont dû payer une grosse amende."
+],
+"HIV": [
+"[HIV] can be transmitted from mother to child.",
+"Le VIH peut se transmettre de la mère à l'enfant."
+],
+"Hook": [
+"The surgeon used a [hook] to hold the tissue apart.",
+"Le chirurgien a utilisé un écarteur pour écarter les tissus."
 ],
 "I didn't mean it": [
 "I'm sorry I shouted at you, [I didn't mean it].",
@@ -199,6 +403,22 @@
 "He hates being [idle]; he always needs something to do.",
 "Il déteste être inactif : il a toujours besoin de faire quelque chose."
 ],
+"Injured": [
+"Many tourists were [injured].",
+"De nombreux touristes ont été blessés."
+],
+"Intensive care unit": [
+"He is in the [intensive care unit].",
+"Il est en unité de soins intensifs."
+],
+"Internship": [
+"I'm doing an [internship] in a hospital.",
+"Je fais un stage dans un hôpital."
+],
+"Involve": [
+"Several people are [involved] in stroke treatment.",
+"Plusieurs personnes sont impliquées dans le traitement de l'AVC."
+],
 "It can't be helped": [
 "The train is cancelled, but [it can't be helped].",
 "Le train est annulé, mais on n'y peut rien."
@@ -206,6 +426,30 @@
 "Itch": [
 "These mosquito bites really [itch].",
 "Ces piqûres de moustique me démangent vraiment."
+],
+"Itching": [
+"The mosquito bite caused terrible [itching].",
+"La piqûre de moustique a provoqué de fortes démangeaisons."
+],
+"IV cannula": [
+"The nurse inserted an [IV cannula].",
+"L'infirmière a posé un cathéter veineux."
+],
+"Jab": [
+"Have you had your flu [jab]?",
+"Tu as fait ton vaccin contre la grippe ?"
+],
+"Junior doctor": [
+"The [junior doctor] will close the wound.",
+"L'interne va refermer la plaie."
+],
+"Kidney": [
+"She is waiting for a [kidney] transplant.",
+"Elle attend une greffe de rein."
+],
+"Knee": [
+"I twisted my [knee] while skiing.",
+"Je me suis tordu le genou au ski."
 ],
 "Lame": [
 "That's a pretty [lame] excuse.",
@@ -219,9 +463,25 @@
 "I always feel [lazy] on Sunday mornings.",
 "Je me sens toujours paresseux le dimanche matin."
 ],
+"Lead to": [
+"Smoking can [lead to] lung cancer.",
+"Fumer peut entraîner un cancer du poumon."
+],
 "Leftover": [
 "We had [leftover] pizza for lunch.",
 "Nous avons mangé les restes de pizza au déjeuner."
+],
+"Lie on your back": [
+"[Lie on your back], please.",
+"Allongez-vous sur le dos, s'il vous plaît."
+],
+"Life expectancy": [
+"[Life expectancy] has greatly increased.",
+"L'espérance de vie a beaucoup augmenté."
+],
+"Liver": [
+"Alcohol can damage your [liver].",
+"L'alcool peut abîmer ton foie."
 ],
 "Locker room": [
 "The players are in the [locker room].",
@@ -231,17 +491,89 @@
 "Please don't [loiter] in front of the store.",
 "Merci de ne pas traîner devant le magasin."
 ],
+"Lose weight": [
+"You should [lose weight].",
+"Vous devriez perdre du poids."
+],
+"Lung": [
+"Smoking causes [lung] cancer.",
+"Fumer provoque le cancer du poumon."
+],
+"Made up of": [
+"The team is [made up of] nurses and surgeons.",
+"L'équipe est composée d'infirmiers et de chirurgiens."
+],
+"Malaria": [
+"[Malaria] is transmitted by mosquito bites.",
+"Le paludisme se transmet par des piqûres de moustiques."
+],
+"Mandatory": [
+"Wearing a mask is [mandatory] here.",
+"Le port du masque est obligatoire ici."
+],
+"Matching donor": [
+"We have found a [matching donor].",
+"Nous avons trouvé un donneur compatible."
+],
+"Measles": [
+"[Measles] is very contagious.",
+"La rougeole est très contagieuse."
+],
+"Midwife": [
+"The [midwife] helped her give birth.",
+"La sage-femme l'a aidée à accoucher."
+],
 "Moat": [
 "The castle is surrounded by a [moat].",
 "Le château est entouré de douves."
+],
+"Mumps": [
+"She was vaccinated against [mumps].",
+"Elle a été vaccinée contre les oreillons."
+],
+"Nausea": [
+"The drug can cause [nausea].",
+"Le médicament peut provoquer des nausées."
+],
+"Nearly": [
+"[Nearly] 14,000 people were vaccinated.",
+"Près de 14 000 personnes ont été vaccinées."
+],
+"Needle": [
+"I'm scared of [needles].",
+"J'ai peur des aiguilles."
+],
+"Nursing assistant": [
+"She works as a [nursing assistant].",
+"Elle travaille comme aide-soignante."
+],
+"Occupational therapist": [
+"An [occupational therapist] helps patients after a stroke.",
+"Un ergothérapeute aide les patients après un AVC."
+],
+"On call": [
+"Call the doctor [on call].",
+"Appelez le médecin de garde."
 ],
 "Onward": [
 "From now [onward], I'll be more careful.",
 "Désormais, je ferai plus attention."
 ],
+"Operate on": [
+"Your son will be [operated on] tomorrow.",
+"Votre fils sera opéré demain."
+],
+"Outbreak": [
+"A new Ebola [outbreak] has killed 25 people.",
+"Une nouvelle épidémie d'Ebola a fait 25 morts."
+],
 "Overtake": [
 "Never [overtake] on a bend.",
 "Ne double jamais dans un virage."
+],
+"Paediatrician": [
+"I want to become a [paediatrician].",
+"Je veux devenir pédiatre."
 ],
 "Per": [
 "The speed limit is 50 kilometres [per] hour.",
@@ -255,6 +587,22 @@
 "Stop [pestering] me, I'm busy!",
 "Arrête de m'embêter, je suis occupé !"
 ],
+"Petri dish": [
+"Bacteria grow in a [Petri dish].",
+"Les bactéries poussent dans une boîte de Petri."
+],
+"Physiotherapist": [
+"The [physiotherapist] helps with knee rehab.",
+"Le kiné aide à la rééducation du genou."
+],
+"Pie chart": [
+"As you can see on this [pie chart]…",
+"Comme vous pouvez le voir sur ce camembert…"
+],
+"Placement": [
+"I did a five-week [placement] in cardiology.",
+"J'ai fait un stage de cinq semaines en cardiologie."
+],
 "Policy": [
 "The company has a strict no-smoking [policy].",
 "L'entreprise a une politique stricte d'interdiction de fumer."
@@ -262,6 +610,18 @@
 "Postpone": [
 "The match was [postponed] because of the rain.",
 "Le match a été reporté à cause de la pluie."
+],
+"Pregnancy": [
+"Don't drink alcohol during [pregnancy].",
+"Ne buvez pas d'alcool pendant la grossesse."
+],
+"Pregnant": [
+"Don't take this drug if you are [pregnant].",
+"Ne prenez pas ce médicament si vous êtes enceinte."
+],
+"Prescribe": [
+"The doctor [prescribed] antibiotics.",
+"Le médecin a prescrit des antibiotiques."
 ],
 "Prior": [
 "No [prior] experience is required.",
@@ -275,25 +635,53 @@
 "The police officer told me to [pull over].",
 "Le policier m'a dit de me ranger sur le côté."
 ],
+"Pulse": [
+"The nurse will take your [pulse].",
+"L'infirmière va prendre votre pouls."
+],
 "Quell": [
 "The government tried to [quell] the protests.",
 "Le gouvernement a tenté de réprimer les manifestations."
+],
+"Quit smoking": [
+"He wants to [quit smoking].",
+"Il veut arrêter de fumer."
 ],
 "Quote": [
 "Can you give me a [quote] for the repairs?",
 "Pouvez-vous me faire un devis pour les réparations ?"
 ],
+"Rash": [
+"The child has a red [rash] on his chest.",
+"L'enfant a une éruption rouge sur la poitrine."
+],
 "Reach out": [
 "Feel free to [reach out] if you have any questions.",
 "N'hésitez pas à me contacter si vous avez des questions."
+],
+"Recovery room": [
+"The patient is in the [recovery room].",
+"Le patient est en salle de réveil."
 ],
 "Redeem": [
 "You can [redeem] this voucher in any of our stores.",
 "Vous pouvez utiliser ce bon dans tous nos magasins."
 ],
+"Reflex hammer": [
+"The doctor used a [reflex hammer] on my knee.",
+"Le médecin a utilisé un marteau à réflexes sur mon genou."
+],
+"Rehabilitation": [
+"Knee [rehabilitation] takes time.",
+"La rééducation du genou prend du temps."
+],
 "Relapse": [
 "The patient had a [relapse] after a few weeks.",
 "Le patient a fait une rechute au bout de quelques semaines."
+],
+"Relieve": [
+"This drug will [relieve] the pain.",
+"Ce médicament va soulager la douleur."
 ],
 "Remnant": [
 "These walls are a [remnant] of the old city.",
@@ -302,6 +690,10 @@
 "Resort": [
 "Surgery should be the last [resort].",
 "La chirurgie doit être le dernier recours."
+],
+"Result in": [
+"The fall [resulted in] a broken ankle.",
+"La chute a entraîné une fracture de la cheville."
 ],
 "Resume": [
 "The meeting will [resume] after lunch.",
@@ -323,17 +715,37 @@
 "Take the second exit at the [roundabout].",
 "Prends la deuxième sortie au rond-point."
 ],
+"Rubella": [
+"The MMR vaccine protects against [rubella].",
+"Le vaccin ROR protège contre la rubéole."
+],
+"Runny nose": [
+"I have a [runny nose] and a headache.",
+"J'ai le nez qui coule et mal à la tête."
+],
 "Sample": [
 "The nurse took a blood [sample].",
 "L'infirmière a fait un prélèvement sanguin."
+],
+"Scar": [
+"He has a big [scar] on his thigh.",
+"Il a une grosse cicatrice sur la cuisse."
 ],
 "Schedule": [
 "The train is running behind [schedule].",
 "Le train est en retard sur l'horaire prévu."
 ],
+"Scissors": [
+"Pass me the surgical [scissors].",
+"Passe-moi les ciseaux chirurgicaux."
+],
 "Scramble": [
 "I'll have [scrambled] eggs, please.",
 "Je prendrai des œufs brouillés, s'il vous plaît."
+],
+"Screening": [
+"Women should have breast cancer [screening].",
+"Les femmes devraient faire un dépistage du cancer du sein."
 ],
 "Seek": [
 "You should [seek] medical advice.",
@@ -347,6 +759,14 @@
 "I didn't steal anything: I was [set up]!",
 "Je n'ai rien volé : on m'a piégé !"
 ],
+"Shortness of breath": [
+"He complains of [shortness of breath].",
+"Il se plaint d'essoufflement."
+],
+"Shot": [
+"The nurse gave him a [shot] for the pain.",
+"L'infirmière lui a fait une piqûre contre la douleur."
+],
 "Shove": [
 "Stop [shoving], wait your turn!",
 "Arrête de pousser, attends ton tour !"
@@ -354,6 +774,10 @@
 "Shred": [
 "Please [shred] these documents.",
 "Merci de déchiqueter ces documents."
+],
+"Side effects": [
+"There are very few [side effects].",
+"Il y a très peu d'effets secondaires."
 ],
 "Slack": [
 "Don't [slack] off; the exam is next week.",
@@ -363,6 +787,10 @@
 "The knight set out to [slay] the dragon.",
 "Le chevalier partit tuer le dragon."
 ],
+"Sling": [
+"He wears his arm in a [sling].",
+"Il porte le bras en écharpe."
+],
 "Sloth": [
 "[Sloth] is one of the seven deadly sins.",
 "La paresse est l'un des sept péchés capitaux."
@@ -370,6 +798,10 @@
 "Slothful": [
 "He became [slothful] after he retired.",
 "Il est devenu paresseux après sa retraite."
+],
+"Sneeze": [
+"Wear a mask if you [sneeze].",
+"Porte un masque si tu éternues."
 ],
 "Soil": [
 "Tomatoes grow best in rich [soil].",
@@ -379,9 +811,33 @@
 "I have a [sore] throat.",
 "J'ai mal à la gorge."
 ],
+"Sore throat": [
+"I have a [sore throat] and a fever.",
+"J'ai mal à la gorge et de la fièvre."
+],
 "Sour": [
 "This milk has gone [sour].",
 "Ce lait a tourné."
+],
+"Speech therapist": [
+"The [speech therapist] helps him talk again.",
+"L'orthophoniste l'aide à reparler."
+],
+"Spleen": [
+"The [spleen] is on the left side of the body.",
+"La rate est du côté gauche du corps."
+],
+"Splint": [
+"The nurse put a [splint] on his arm.",
+"L'infirmière lui a mis une attelle au bras."
+],
+"Spots": [
+"Chickenpox causes itchy [spots].",
+"La varicelle provoque des boutons qui grattent."
+],
+"Sprain": [
+"It's not broken, it's just a [sprain].",
+"Ce n'est pas cassé, c'est juste une entorse."
 ],
 "Statement": [
 "The minister made a [statement] to the press.",
@@ -399,21 +855,49 @@
 "The teacher gave him a [stern] look.",
 "Le professeur lui a lancé un regard sévère."
 ],
+"Sticking plaster": [
+"Put a [sticking plaster] on your finger.",
+"Mets un pansement sur ton doigt."
+],
 "Still": [
 "Keep [still] while I take the picture.",
 "Ne bouge pas pendant que je prends la photo."
+],
+"Sting": [
+"A bee [sting] can be dangerous.",
+"Une piqûre d'abeille peut être dangereuse."
+],
+"Stitches": [
+"You need a few [stitches].",
+"Il vous faut quelques points de suture."
 ],
 "Strain": [
 "Looking at a screen all day puts a [strain] on your eyes.",
 "Regarder un écran toute la journée met les yeux à rude épreuve."
 ],
+"Stretcher": [
+"They carried him on a [stretcher].",
+"Ils l'ont porté sur un brancard."
+],
 "Strife": [
 "The country was torn apart by civil [strife].",
 "Le pays était déchiré par des conflits internes."
 ],
+"Stroke": [
+"My grandfather had a [stroke] last year.",
+"Mon grand-père a fait un AVC l'année dernière."
+],
 "Stroll": [
 "Let's go for a [stroll] in the park.",
 "Allons faire une balade dans le parc."
+],
+"Surgeon": [
+"The [surgeon] operated for five hours.",
+"Le chirurgien a opéré pendant cinq heures."
+],
+"Surgery": [
+"Treatment may consist of [surgery].",
+"Le traitement peut consister en une intervention chirurgicale."
 ],
 "Sway": [
 "The trees were [swaying] in the wind.",
@@ -423,13 +907,53 @@
 "My ankle started to [swell] after the fall.",
 "Ma cheville a commencé à enfler après la chute."
 ],
+"Swollen glands": [
+"The doctor noticed [swollen glands] in his neck.",
+"Le médecin a remarqué des ganglions enflés dans son cou."
+],
+"Syringe": [
+"The nurse filled the [syringe].",
+"L'infirmière a rempli la seringue."
+],
 "Tail": [
 "The detective [tailed] the suspect for days.",
 "Le détective a filé le suspect pendant des jours."
 ],
+"Thanks to": [
+"[Thanks to] new drugs, they live longer.",
+"Grâce à de nouveaux médicaments, ils vivent plus longtemps."
+],
+"Thigh": [
+"He has a scar on the back of his [thigh].",
+"Il a une cicatrice à l'arrière de la cuisse."
+],
 "Throughout": [
 "It rained [throughout] the day.",
 "Il a plu toute la journée."
+],
+"Tiredness": [
+"Unusual [tiredness] can be a symptom.",
+"Une fatigue inhabituelle peut être un symptôme."
+],
+"Tissue": [
+"The doctor took a sample of [tissue].",
+"Le médecin a prélevé un échantillon de tissu."
+],
+"Tongue depressor": [
+"Open wide, I'll use a [tongue depressor].",
+"Ouvrez grand, je vais utiliser un abaisse-langue."
+],
+"Tourniquet": [
+"Put a [tourniquet] on his arm.",
+"Mets-lui un garrot au bras."
+],
+"Transplant": [
+"Most organ [transplants] are kidney transplants.",
+"La plupart des greffes d'organes sont des greffes de rein."
+],
+"Tuberculosis": [
+"[Tuberculosis] mainly affects the lungs.",
+"La tuberculose touche surtout les poumons."
 ],
 "Tuck": [
 "[Tuck] your shirt in, please.",
@@ -443,9 +967,29 @@
 "Elephants are hunted for their ivory [tusks].",
 "Les éléphants sont chassés pour l'ivoire de leurs défenses."
 ],
+"Twist": [
+"I [twisted] my knee on the stairs.",
+"Je me suis tordu le genou dans les escaliers."
+],
+"Upper limbs": [
+"The disease affects the [upper limbs].",
+"La maladie touche les membres supérieurs."
+],
+"Volunteer": [
+"The study involved 837 [volunteers].",
+"L'étude a porté sur 837 volontaires."
+],
+"Vomiting": [
+"Side effects include [vomiting].",
+"Les effets secondaires incluent des vomissements."
+],
 "Wage": [
 "The minimum [wage] went up this year.",
 "Le salaire minimum a augmenté cette année."
+],
+"Ward": [
+"Which [ward] are you working in?",
+"Dans quel service travailles-tu ?"
 ],
 "Wary": [
 "Be [wary] of strangers online.",
@@ -455,9 +999,29 @@
 "Put a [wedge] under the door to keep it open.",
 "Mets une cale sous la porte pour qu'elle reste ouverte."
 ],
+"Weighing scales": [
+"Step on the [weighing scales], please.",
+"Montez sur la balance, s'il vous plaît."
+],
+"Wheelchair": [
+"She uses a [wheelchair].",
+"Elle se déplace en fauteuil roulant."
+],
 "Whim": [
 "She bought the dress on a [whim].",
 "Elle a acheté la robe sur un coup de tête."
+],
+"WHO": [
+"According to the [WHO], these cases could be prevented.",
+"Selon l'OMS, ces cas pourraient être évités."
+],
+"Whooping cough": [
+"Babies are vaccinated against [whooping cough].",
+"Les bébés sont vaccinés contre la coqueluche."
+],
+"Within": [
+"Doctors work [within] a team.",
+"Les médecins travaillent au sein d'une équipe."
 ],
 "Work out": [
 "I [work out] at the gym three times a week.",
@@ -466,6 +1030,10 @@
 "Worthwhile": [
 "The trip was long, but it was [worthwhile].",
 "Le voyage était long, mais il en valait la peine."
+],
+"Wound": [
+"The doctor will close the [wound].",
+"Le médecin va refermer la plaie."
 ],
 "Wrap up": [
 "Let's [wrap up] the meeting.",
@@ -478,6 +1046,14 @@
 "Wretch": [
 "The poor [wretch] had nowhere to go.",
 "Le pauvre malheureux n'avait nulle part où aller."
+],
+"Wrist": [
+"I broke my [wrist] when I fell.",
+"Je me suis cassé le poignet en tombant."
+],
+"Yet": [
+"She was vaccinated, [yet] she caught the disease.",
+"Elle a été vaccinée, pourtant elle a attrapé la maladie."
 ],
 "Yummy": [
 "This cake is [yummy]!",
