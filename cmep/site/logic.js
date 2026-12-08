@@ -4,7 +4,8 @@
   'use strict';
 
   // ------------------------------------------------------------------ catégories
-  // type : dep (dépense), rec (recette), neutre (n'entre pas dans le résultat)
+  // type : dep (dépense), rec (recette), auto (les deux). Une sortie d'argent est toujours une dépense,
+  // une entrée toujours une recette : la catégorie ne sert qu'au détail.
   const CATS = [
     { id: 'aclasser', label: 'À classer', type: 'auto', ico: '❔' },
     { id: 'hon_caisse', label: 'Honoraires CPAM & mutuelles', type: 'rec', ico: '🏥' },
@@ -31,10 +32,10 @@
     { id: 'pro', label: 'Cotisations professionnelles (Ordre…)', type: 'dep', ico: '⚕️' },
     { id: 'entretien', label: 'Entretien & ménage', type: 'dep', ico: '🧹' },
     { id: 'divers_dep', label: 'Autres dépenses', type: 'dep', ico: '•' },
-    { id: 'emprunt', label: "Remboursement d'emprunt", type: 'neutre', ico: '🏛️' },
-    { id: 'is', label: 'Impôt sur les sociétés', type: 'neutre', ico: '🏛️' },
-    { id: 'dividendes', label: 'Dividendes versés', type: 'neutre', ico: '💶' },
-    { id: 'virement', label: 'Virements internes & apports', type: 'neutre', ico: '↔️' },
+    { id: 'emprunt', label: "Remboursement d'emprunt", type: 'dep', ico: '🏛️' },
+    { id: 'is', label: 'Impôt sur les sociétés', type: 'dep', ico: '🏛️' },
+    { id: 'dividendes', label: 'Dividendes versés', type: 'dep', ico: '💶' },
+    { id: 'virement', label: 'Virements entre comptes & apports', type: 'auto', ico: '↔️' },
   ];
   const CAT = {};
   CATS.forEach(c => { CAT[c.id] = c; });
@@ -101,7 +102,7 @@
     for (const [cat, liste] of regles) {
       for (const m of liste) if (L.includes(motsRegle(m))) return cat;
     }
-    return 'aclasser';
+    return montant > 0 ? 'autre_rec' : 'divers_dep';
   }
 
   // ------------------------------------------------------------------ nombres et dates
@@ -520,11 +521,7 @@
     return [(annee - 1) + '-' + pad(debut) + '-01', fin.toISOString().slice(0, 10)];
   }
 
-  function typeOp(o) {
-    const c = CAT[o.cat] || CAT.aclasser;
-    if (c.type === 'auto') return o.amount > 0 ? 'rec' : 'dep';
-    return c.type;
-  }
+  function typeOp(o) { return o.amount > 0 ? 'rec' : 'dep'; }
 
   function totaux(ops) {
     let rec = 0, dep = 0;
@@ -544,6 +541,9 @@
 
   function r2(v) { return Math.round(v * 100) / 100; }
 
+  // Dépenses qui n'ont pas besoin d'une facture (avis d'organismes, banque, salaires, virements)
+  const SANS_PIECE_OK = ['cotis', 'taxes', 'banque', 'remu', 'perso', 'is', 'dividendes', 'emprunt', 'virement'];
+
   // ------------------------------------------------------------------ pistes d'économies
   function mediane(a) { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; }
 
@@ -558,7 +558,7 @@
     // 1. Dépenses qui reviennent chaque mois (abonnements, prélèvements)
     const groupes = {};
     // (rémunération, cotisations, salaires, loyer, impôts, emprunts : réguliers mais pas des abonnements à revoir)
-    const horsAbos = ['remu', 'cotis', 'perso', 'loyer', 'taxes', 'emprunt'];
+    const horsAbos = ['remu', 'cotis', 'perso', 'loyer', 'taxes', 'emprunt', 'is', 'dividendes', 'virement'];
     dep.filter(o => !horsAbos.includes(o.cat)).forEach(o => { const k = cle(o.label) || o.label; (groupes[k] = groupes[k] || []).push(o); });
     const abonnements = [], hausses = [];
     const unAn = new Date(Date.parse(fin) - 365 * 864e5).toISOString().slice(0, 10);
@@ -607,13 +607,13 @@
       .sort((a, b) => (b.maintenant - b.avant) - (a.maintenant - a.avant));
 
     // 5. Dépenses sans justificatif (hors prélèvements d'organismes, qui ont leurs propres avis)
-    const sansPiece = periode.filter(o => !(o.docs && o.docs.length) && !['cotis', 'taxes', 'banque', 'remu', 'perso'].includes(o.cat))
+    const sansPiece = periode.filter(o => !(o.docs && o.docs.length) && !SANS_PIECE_OK.includes(o.cat))
       .sort((a, b) => a.amount - b.amount);
     const montantSansPiece = r2(sansPiece.reduce((s, o) => s - o.amount, 0));
 
     // 6. Frais bancaires de la période
     const frais = r2(periode.filter(o => o.cat === 'banque').reduce((s, o) => s - o.amount, 0));
-    const aClasser = ops.filter(o => o.cat === 'aclasser' && o.date >= debut && o.date <= fin).length;
+    const aClasser = 0;
 
     return { abonnements, hausses, doublons, postes, sansPiece, montantSansPiece, frais, aClasser };
   }
@@ -711,7 +711,7 @@
         fichiers.push({ file: d.file, name: nom });
       });
       const t = typeOp(o);
-      const nature = t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Hors résultat';
+      const nature = t === 'rec' ? 'Recette' : 'Dépense';
       const dt = o.date.split('-').reverse().join('/');
       lignes.push([dt, o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
     });
@@ -721,7 +721,7 @@
   const API = {
     CATS, CAT, cle, categoriser, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
-    impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2,
+    impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
   if (typeof module !== 'undefined') module.exports = API; else root.L = API;
 })(this);

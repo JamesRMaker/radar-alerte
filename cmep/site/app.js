@@ -27,6 +27,8 @@
     D.ops = D.ops || []; D.docs = D.docs || []; D.regles = D.regles || {};
     D.reglages = Object.assign(v.reglages, D.reglages || {});
     D.reglages.fisc = D.reglages.fisc || {};
+    // plus d'opérations « à classer » : une sortie est une dépense, une entrée une recette
+    D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; });
   }
   let minuteur = null;
   function enregistrer() {
@@ -94,10 +96,10 @@
       f => { f.querySelector('#cOui').onclick = () => { pile.length = 0; fermer(); oui(); }; });
   }
   function optionsCategories(sel) {
-    const groupes = [['Recettes', 'rec'], ['Dépenses', 'dep'], ['Hors résultat', 'neutre'], ['', 'auto']];
+    const groupes = [['Recettes', 'rec'], ['Dépenses', 'dep'], ['Recette ou dépense', 'auto']];
     return groupes.map(([g, t]) => {
-      const opts = L.CATS.filter(c => c.type === t).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`).join('');
-      return g ? `<optgroup label="${g}">${opts}</optgroup>` : opts;
+      const opts = L.CATS.filter(c => c.type === t && c.id !== 'aclasser').map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`).join('');
+      return `<optgroup label="${g}">${opts}</optgroup>`;
     }).join('');
   }
   const cat = id => L.CAT[id] || L.CAT.aclasser;
@@ -131,7 +133,7 @@
     h += `<div class="carte"><h2>${libExercice(exercice)}</h2><div class="chiffres">
       <div class="chiffre"><div class="lib">Recettes</div><div class="val vert">${eur0(t.rec)}</div></div>
       <div class="chiffre"><div class="lib">Dépenses</div><div class="val rouge">${eur0(t.dep)}</div></div>
-      <div class="chiffre large"><div class="lib">Résultat (avant impôt sur les sociétés)</div><div class="val">${eur0(t.resultat)}</div></div></div>`;
+      <div class="chiffre large"><div class="lib">Résultat (recettes − dépenses)</div><div class="val">${eur0(t.resultat)}</div></div></div>`;
     if (part > 0.05 && part < 0.97 && ops.length) h += `<p class="petit">Au rythme actuel, l'exercice finirait autour de <b>${eur0(t.resultat / part)}</b> de résultat.</p>`;
     h += `</div>`;
     if (!D.ops.length) {
@@ -188,11 +190,11 @@
     if (f === 'depenses') liste = liste.filter(o => L.typeOp(o) === 'dep');
     if (f === 'recettes') liste = liste.filter(o => L.typeOp(o) === 'rec');
     if (f === 'aclasser') liste = liste.filter(o => o.cat === 'aclasser');
-    if (f === 'sanspiece') liste = liste.filter(o => o.amount < 0 && L.typeOp(o) === 'dep' && !(o.docs && o.docs.length) && !['cotis', 'taxes', 'banque', 'remu', 'perso'].includes(o.cat));
+    if (f === 'sanspiece') liste = liste.filter(o => o.amount < 0 && L.typeOp(o) === 'dep' && !(o.docs && o.docs.length) && !L.SANS_PIECE_OK.includes(o.cat));
     if (filtreOps.cle) liste = liste.filter(o => (L.cle(o.label) || o.label) === filtreOps.cle);
     if (q) liste = liste.filter(o => L.sansAccents(o.label + ' ' + cat(o.cat).label + ' ' + (o.note || '') + ' ' + Math.abs(o.amount).toFixed(2).replace('.', ',')).toLowerCase().includes(q));
     liste.sort((x, y) => x.date < y.date ? 1 : x.date > y.date ? -1 : 0);
-    const puces = [['toutes', 'Toutes'], ['depenses', 'Dépenses'], ['recettes', 'Recettes'], ['aclasser', 'À classer'], ['sanspiece', 'Sans justificatif']];
+    const puces = [['toutes', 'Toutes'], ['depenses', 'Dépenses'], ['recettes', 'Recettes'], ['sanspiece', 'Sans justificatif']];
     let h = `<input class="recherche" id="q" type="search" placeholder="🔍 Rechercher (libellé, montant…)" value="${esc(filtreOps.q)}">
       <div class="puces">${puces.map(([k, l]) => `<button class="puce ${f === k ? 'actif' : ''}" data-f="${k}">${l}</button>`).join('')}
       ${filtreOps.cle ? `<button class="puce actif" data-f="__cle">✕ ${esc(filtreOps.cle)}</button>` : ''}</div>
@@ -204,7 +206,7 @@
       const mo = o.date.slice(0, 7);
       if (mo !== moisCourant) {
         moisCourant = mo;
-        const tot = liste.filter(x => x.date.slice(0, 7) === mo).reduce((s, x) => s + (L.typeOp(x) === 'neutre' ? 0 : x.amount), 0);
+        const tot = liste.filter(x => x.date.slice(0, 7) === mo).reduce((s, x) => s + x.amount, 0);
         blocs.push(`<div class="groupe-mois"><span>${NOMS_MOIS[+mo.slice(5) - 1]} ${mo.slice(0, 4)}</span><span>${eur0(tot)}</span></div>`);
       }
       total += o.amount;
@@ -225,14 +227,14 @@
   function ligneOp(o) {
     const c = cat(o.cat), t = L.typeOp(o);
     const piece = (o.docs && o.docs.length) ? '📎 ' : '';
-    const couleur = t === 'neutre' ? '' : (o.amount > 0 ? 'vert' : '');
+    const couleur = o.amount > 0 ? 'vert' : '';
     return `<button class="op" data-op="${o.id}"><div class="ic">${c.ico}</div><div class="mil"><div class="lib">${esc(o.label)}</div>
       <div class="sous">${piece}${dfr(o.date)} · ${esc(c.label)}</div></div><div class="mt ${couleur}">${o.amount > 0 ? '+' : ''}${eur(o.amount)}</div></button>`;
   }
 
   function feuilleOp(id, opts) {
     const nouveau = !id;
-    const o = nouveau ? { id: uid(), date: auj(), label: '', amount: 0, cat: 'aclasser', docs: [], note: '', src: 'manuel' } : JSON.parse(JSON.stringify(opParId(id)));
+    const o = nouveau ? { id: uid(), date: auj(), label: '', amount: 0, cat: 'divers_dep', docs: [], note: '', src: 'manuel' } : JSON.parse(JSON.stringify(opParId(id)));
     if (opts) Object.assign(o, opts);
     let sens = o.amount > 0 ? 'rec' : 'dep';
     const catAvant = o.cat;
@@ -251,7 +253,12 @@
       <button class="btn or plein" id="fOk">Enregistrer</button>
       ${nouveau ? '' : '<button class="btn danger plein" id="fSuppr">Supprimer l\'opération</button>'}`;
     ouvrir(h, f => {
-      f.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sens = b.dataset.s; f.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('actif', x === b)); });
+      f.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+        sens = b.dataset.s; f.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('actif', x === b));
+        // la catégorie suit le sens (dépense / recette)
+        const sel = f.querySelector('#fCat'), c = L.CAT[sel.value];
+        if (c && c.type !== 'auto' && c.type !== sens) sel.value = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
+      });
       const majSim = () => {
         const c = f.querySelector('#fCat').value;
         const k = L.cle(f.querySelector('#fLib').value);
@@ -260,10 +267,7 @@
       };
       f.querySelector('#fCat').onchange = majSim;
       f.querySelector('#fLib').oninput = () => {
-        if (nouveau && f.querySelector('#fCat').value === 'aclasser') {
-          const c = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
-          if (c !== 'aclasser') f.querySelector('#fCat').value = c;
-        }
+        if (nouveau) f.querySelector('#fCat').value = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
       };
       const lire = () => {
         const v = Math.abs(L.montant(f.querySelector('#fMt').value));
@@ -473,7 +477,7 @@
     nv.forEach(o => {
       o.id = uid(); o.docs = []; o.note = ''; o.src = 'releve';
       o.cat = L.categoriser(o.label, o.amount, D.regles);
-      if (o.cat !== 'aclasser') auto++;
+      if (o.cat !== 'divers_dep' && o.cat !== 'autre_rec') auto++;
       D.ops.push(o);
     });
     // factures déjà photographiées qui correspondent à une nouvelle ligne
@@ -491,9 +495,9 @@
       ${ratés.length ? `<p class="orange">⚠️ Non lu${ratés.length > 1 ? 's' : ''} : ${ratés.map(f => esc(f.nom)).join(', ')}</p>` : ''}
       <p class="tres-petit">Vérifiez quelques montants par rapport au relevé : la lecture des PDF dépend de la mise en page de chaque banque.</p>
       <p>✅ <b>${nv.length}</b> nouvelles ajoutées${lues.length - nv.length ? `, ${lues.length - nv.length} déjà présentes ignorées` : ''}.</p>
-      ${nv.length ? `<p>🏷️ ${auto} classées automatiquement, <b>${nv.length - auto}</b> à classer.</p>` : ''}
+      ${nv.length ? `<p>🏷️ ${nv.filter(o => o.amount < 0).length} dépenses et ${nv.filter(o => o.amount > 0).length} recettes. ${auto} rangées dans une catégorie précise, les autres dans « Autres dépenses » ou « Autres recettes ».</p>` : ''}
       ${lies ? `<p>📎 ${lies} facture${lies > 1 ? 's' : ''} déjà photographiée${lies > 1 ? 's' : ''} rattachée${lies > 1 ? 's' : ''}.</p>` : ''}</div>
-      ${nv.length - auto ? '<button class="btn or plein" id="rClasser">Classer les opérations restantes</button>' : ''}
+
       <button class="btn clair plein" data-fermer>Fermer</button>`, f => {
       const b = f.querySelector('#rClasser');
       if (b) b.onclick = () => { fermer(); aller('operations', { f: 'aclasser', q: '', cle: '' }); };
@@ -548,10 +552,12 @@
     const p = Object.assign({}, L.PARAMS_DEFAUT, fp);
     const ops = opsExercice();
     const t = L.totaux(ops);
-    const remu = -ops.filter(o => o.cat === 'remu').reduce((s, o) => s + o.amount, 0);
-    const cotis = -ops.filter(o => o.cat === 'cotis').reduce((s, o) => s + o.amount, 0);
+    const somme = c => -ops.filter(o => o.cat === c).reduce((s, o) => s + o.amount, 0);
+    const remu = somme('remu'), cotis = somme('cotis');
+    // l'impôt sur les sociétés et les dividendes sont des dépenses du compte, mais pas des charges : on les rajoute
+    const isDiv = somme('is') + somme('dividendes');
     const part = partEcoulee();
-    const base = t.resultat + remu + cotis;
+    const base = t.resultat + remu + cotis + isDiv;
     const peutProjeter = part > 0.05 && part < 0.97;
     let P = fp.baseManuelle > 0 ? fp.baseManuelle : (peutProjeter && projeter ? base / part : base);
     const R = fp.baseManuelle > 0 ? 0 : (peutProjeter && projeter ? remu / part : remu);
@@ -559,7 +565,7 @@
     let h = `<div class="carte"><h2>Bénéfice à partager</h2>
       <p class="petit">Résultat de l'exercice <b>avant</b> votre rémunération de gérant et vos cotisations URSSAF/CARMF (la simulation les recalcule).</p>
       <div class="chiffre large" style="margin:8px 0"><div class="lib">${fp.baseManuelle > 0 ? 'Montant saisi' : (peutProjeter && projeter ? 'Projection sur l\'exercice complet' : libExercice(exercice))}</div><div class="val">${eur0(P)}</div></div>
-      <div class="petit">Résultat comptable ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}</div>
+      <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}</div>
       ${peutProjeter && !(fp.baseManuelle > 0) ? `<label class="case"><input type="checkbox" id="proj" ${projeter ? 'checked' : ''}><span>Projeter sur 12 mois (${Math.round(part * 100)} % de l'exercice écoulé)</span></label>` : ''}
       <label class="champ">Ou saisir un autre montant (€)<input id="baseM" inputmode="decimal" placeholder="Laisser vide = calcul automatique" value="${fp.baseManuelle > 0 ? fp.baseManuelle : ''}"></label></div>`;
     h += `<div class="carte"><details class="hyp"><summary>Hypothèses (à vérifier avec votre expert-comptable)</summary>
@@ -689,7 +695,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));
