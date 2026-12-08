@@ -1,0 +1,603 @@
+/* CMEP Gestion — calculs (sans interface) : relevés, factures, catégories, analyses, fiscalité.
+   Ce fichier peut être testé sur un ordinateur avec Node : node test.js */
+(function (root) {
+  'use strict';
+
+  // ------------------------------------------------------------------ catégories
+  // type : dep (dépense), rec (recette), neutre (n'entre pas dans le résultat)
+  const CATS = [
+    { id: 'aclasser', label: 'À classer', type: 'auto', ico: '❔' },
+    { id: 'hon_caisse', label: 'Honoraires CPAM & mutuelles', type: 'rec', ico: '🏥' },
+    { id: 'hon_pat', label: 'Honoraires patients (CB, chèques)', type: 'rec', ico: '💳' },
+    { id: 'retro_rec', label: 'Rétrocessions reçues', type: 'rec', ico: '🤝' },
+    { id: 'autre_rec', label: 'Autres recettes', type: 'rec', ico: '➕' },
+    { id: 'loyer', label: 'Loyer & charges des locaux', type: 'dep', ico: '🏢' },
+    { id: 'remu', label: 'Rémunération du gérant', type: 'dep', ico: '👤' },
+    { id: 'cotis', label: 'Cotisations sociales (URSSAF, CARMF)', type: 'dep', ico: '🛡️' },
+    { id: 'perso', label: 'Salaires & charges du personnel', type: 'dep', ico: '👥' },
+    { id: 'retro', label: 'Rétrocessions & remplaçants', type: 'dep', ico: '🔁' },
+    { id: 'honor', label: 'Honoraires (comptable, avocat…)', type: 'dep', ico: '📑' },
+    { id: 'medical', label: 'Matériel & consommables médicaux', type: 'dep', ico: '🩺' },
+    { id: 'fourn', label: 'Fournitures & petit matériel', type: 'dep', ico: '📦' },
+    { id: 'info', label: 'Informatique & logiciels', type: 'dep', ico: '💻' },
+    { id: 'telecom', label: 'Téléphone & internet', type: 'dep', ico: '📞' },
+    { id: 'energie', label: 'Énergie & eau', type: 'dep', ico: '⚡' },
+    { id: 'assur', label: 'Assurances', type: 'dep', ico: '☂️' },
+    { id: 'banque', label: 'Frais bancaires', type: 'dep', ico: '🏦' },
+    { id: 'vehicule', label: 'Véhicule & déplacements', type: 'dep', ico: '🚗' },
+    { id: 'formation', label: 'Formation & congrès', type: 'dep', ico: '🎓' },
+    { id: 'repas', label: 'Repas & réceptions', type: 'dep', ico: '🍽️' },
+    { id: 'taxes', label: 'Impôts & taxes (CFE…)', type: 'dep', ico: '🧾' },
+    { id: 'pro', label: 'Cotisations professionnelles (Ordre…)', type: 'dep', ico: '⚕️' },
+    { id: 'entretien', label: 'Entretien & ménage', type: 'dep', ico: '🧹' },
+    { id: 'divers_dep', label: 'Autres dépenses', type: 'dep', ico: '•' },
+    { id: 'emprunt', label: "Remboursement d'emprunt", type: 'neutre', ico: '🏛️' },
+    { id: 'is', label: 'Impôt sur les sociétés', type: 'neutre', ico: '🏛️' },
+    { id: 'dividendes', label: 'Dividendes versés', type: 'neutre', ico: '💶' },
+    { id: 'virement', label: 'Virements internes & apports', type: 'neutre', ico: '↔️' },
+  ];
+  const CAT = {};
+  CATS.forEach(c => { CAT[c.id] = c; });
+
+  // Mots repérés dans les libellés bancaires et les factures
+  const REGLES = [
+    ['dividendes', ['DIVIDENDE']],
+    ['is', ['IMPOT SUR LES SOC', 'IMPOT SOCIETE', 'ACOMPTE IS', 'SOLDE IS', 'ACPT IS']],
+    ['remu', ['REMUNERATION GERANT', 'REMUNERATION DU GERANT', 'REMUNERATION GERANCE', 'VIR GERANT']],
+    ['cotis', ['URSSAF', 'CARMF', 'CIPAV', 'CARPIMKO', 'CAISSE AUTONOME DE RETRAITE', 'SSI ', 'SECURITE SOCIALE DES INDEP']],
+    ['pro', ['ORDRE DES MEDECINS', 'CNOM', 'CDOM', 'CONSEIL DEPARTEMENTAL DE L ORDRE', 'MG FRANCE', 'CSMF', 'SYNDICAT']],
+    ['emprunt', ['ECHEANCE PRET', 'ECH PRET', 'ECH.PRET', 'ECHEANCE CREDIT', 'REMBOURSEMENT PRET', 'REMB PRET', 'ECHEANCE EMPRUNT']],
+    ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'APPORT EN COMPTE', 'COMPTE COURANT ASSOCIE', 'VIR CPTE A CPTE', 'VIREMENT DE COMPTE A COMPTE', 'LIVRET', 'COMPTE A TERME', 'EPARGNE']],
+    ['taxes', ['DGFIP', 'CFE', 'COTISATION FONCIERE', 'TAXE FONCIERE', 'IMPOTS.GOUV', 'TRESOR PUBLIC', 'FINANCES PUBLIQUES']],
+    ['loyer', ['LOYER', 'SCI ', 'FONCIA', 'NEXITY', 'CHARGES LOCATIVES', 'SYNDIC', 'CITYA', 'ORPI']],
+    ['energie', ['EDF', 'ENGIE', 'VEOLIA', 'SUEZ', 'EKWATEUR', 'EAU DE PARIS', 'ENI GAS', 'TOTALENERGIES ELEC', 'TOTAL ENERGIES ELEC', 'GRDF', 'ENEDIS']],
+    ['telecom', ['ORANGE', 'SFR', 'FREE MOBILE', 'FREE TELECOM', 'FREE PRO', 'FREEBOX', 'BOUYGUES', 'SOSH', 'RED BY SFR', 'B&YOU']],
+    ['info', ['DOCTOLIB', 'MAIIA', 'WEDA', 'CROSSWAY', 'HELLODOC', 'AXISANTE', 'MEDISTORY', 'STELLAIR', 'APPLE.COM', 'MICROSOFT', 'GOOGLE', 'ADOBE', 'OVH', 'DROPBOX', 'ANTHROPIC', 'CLAUDE.AI', 'OPENAI', 'LDLC', 'INGENICO', 'ALMERYS PRO', 'MEDIMAIL', 'APICRYPT']],
+    ['medical', ['MATERIEL MEDICAL', 'HENRY SCHEIN', 'MEDIQ', 'GIMA', 'DOCTEURSHOP', 'COMPTOIR MEDICAL', 'MEDISPACE', 'PHARMACIE', 'PHARMA', 'MEDICAL', 'SANTE SERVICE', 'DIAGNOSTIC']],
+    ['assur', ['MACSF', 'LA MEDICALE', 'AXA', 'ALLIANZ', 'HISCOX', 'GENERALI', 'SHAM', 'RELYENS', 'MAAF', 'MMA', 'GROUPAMA', 'SWISSLIFE', 'SWISS LIFE', 'PREVOYANCE', 'ASSURANCE', 'AG2R', 'MALAKOFF', 'APRIL']],
+    ['banque', ['FRAIS', 'COMMISSION', 'COTISATION CARTE', 'COTIS CARTE', 'AGIOS', 'INTERETS DEBITEURS', 'TENUE DE COMPTE', 'COTISATION OFFRE', 'ABONNEMENT BANQUE', 'COTIS. CARTE', 'COTISATION MENSUELLE', 'FORFAIT COMPTE']],
+    ['vehicule', ['PEAGE', 'SANEF', 'APRR', 'VINCI AUTOROUTES', 'COFIROUTE', 'AREA', 'PARKING', 'INDIGO', 'SAEMES', 'SNCF', 'UBER', 'TAXI', 'G7', 'AIR FRANCE', 'ESSO', 'SHELL', 'TOTALENERGIES', 'AVIA', 'CARBURANT', 'NORAUTO', 'MIDAS', 'SPEEDY', 'RENAULT', 'LEASYS', 'ARVAL', 'DIAC', 'STATION', 'BLABLACAR', 'RATP', 'NAVIGO']],
+    ['formation', ['FORMATION', 'CONGRES', 'DPC', 'FMC', 'SEMINAIRE', 'MOOC']],
+    ['repas', ['RESTAURANT', 'RESTO', 'BRASSERIE', 'DELIVEROO', 'UBER EATS', 'BOULANGERIE', 'TRAITEUR', 'BISTROT', 'CAFE ']],
+    ['perso', ['SALAIRE', 'PAIE ', 'SECRETAIRE', 'ASSISTANTE']],
+    ['retro', ['RETROCESSION', 'REMPLACANT', 'REMPLACEMENT']],
+    ['honor', ['EXPERT COMPTABLE', 'EXPERTISE COMPTABLE', 'COMPTABLE', 'AVOCAT', 'NOTAIRE', 'ARAPL', 'COMMISSAIRE AUX COMPTES', 'HUISSIER', 'JURIDIQUE']],
+    ['entretien', ['NETTOYAGE', 'MENAGE', 'ENTRETIEN', 'ONET', 'PROPRETE', 'DERATISATION']],
+    ['fourn', ['AMAZON', 'BUREAU VALLEE', 'OFFICE DEPOT', 'LYRECO', 'CDISCOUNT', 'IKEA', 'LEROY MERLIN', 'CASTORAMA', 'ACTION ', 'FNAC', 'DARTY', 'BOULANGER', 'PAPETERIE', 'LA POSTE', 'TIMBRE']],
+  ];
+  const REGLES_RECETTES = [
+    ['retro_rec', ['RETROCESSION', 'REMPLACANT']],
+    ['hon_caisse', ['CPAM', 'C.P.A.M', 'CAISSE PRIMAIRE', 'AMELI', 'ASSURANCE MALADIE', 'MSA', 'CNMSS', 'MGEN', 'HARMONIE', 'MUTUELLE', 'ALMERYS', 'VIAMEDIS', 'SP SANTE', 'SANTECLAIR', 'ISANTE', 'TIERS PAYANT', 'NOEMIE', 'MNH', 'ENIM', 'CAMIEG', 'CPRP', 'MUTUALITE', 'GROUPAMA', 'AG2R', 'MALAKOFF', 'AXA', 'SWISSLIFE', 'ALLIANZ', 'GENERALI']],
+    ['hon_pat', ['REMISE CB', 'REM CB', 'REMISE CARTE', 'SUMUP', 'STRIPE', 'PAYPLUG', 'LYRA', 'SYSTEMPAY', 'REMISE CHEQUE', 'REM CHQ', 'REMISE CHQ', 'REMISE DE CHEQUE', 'DOCTOLIB', 'MAIIA', 'ESPECES', 'VERSEMENT']],
+    ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'APPORT', 'COMPTE COURANT', 'VIR CPTE A CPTE', 'LIVRET', 'EPARGNE', 'DEBLOCAGE PRET', 'DEBLOCAGE CREDIT']],
+  ];
+
+  function sansAccents(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
+
+  const BRUIT = new Set(['PRLV', 'PRELEVEMENT', 'PRELEV', 'SEPA', 'CB', 'CARTE', 'VIR', 'VIREMENT', 'PAIEMENT', 'PAR',
+    'FACTURE', 'FACT', 'DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'RECU', 'EMIS', 'INST', 'INSTANTANE', 'EUROPEEN', 'ACHAT',
+    'RETRAIT', 'DAB', 'REF', 'MOTIF', 'ECH', 'MANDAT', 'ICS', 'RUM', 'NUM', 'NO', 'N', 'FR', 'EUR', 'TPE', 'A', 'AU', 'ET', 'SAS', 'SARL', 'SA']);
+
+  /** Clé courte d'un libellé, qui ne change pas d'un mois sur l'autre (sert à apprendre et à regrouper). */
+  function cle(libelle) {
+    const mots = sansAccents(libelle).toUpperCase().replace(/[^A-Z0-9&. ]+/g, ' ').split(/\s+/)
+      .map(m => m.replace(/^\.+|\.+$/g, ''))
+      .filter(m => m.length > 1 && !/\d/.test(m) && !BRUIT.has(m));
+    return mots.slice(0, 3).join(' ');
+  }
+
+  function mots(s) { return ' ' + sansAccents(s).toUpperCase().replace(/[^A-Z0-9&.]+/g, ' ').replace(/\s+/g, ' ').trim() + ' '; }
+  const MOTS_REGLES = {};
+  function motsRegle(m) { return MOTS_REGLES[m] || (MOTS_REGLES[m] = mots(m)); }
+
+  /** Catégorie proposée pour une opération (montant négatif = dépense). Les mots sont cherchés entiers. */
+  function categoriser(libelle, montant, apprises) {
+    const k = cle(libelle);
+    if (apprises && k && apprises[k]) return apprises[k];
+    const L = mots(libelle);
+    const regles = montant > 0 ? REGLES_RECETTES : REGLES;
+    for (const [cat, liste] of regles) {
+      for (const m of liste) if (L.includes(motsRegle(m))) return cat;
+    }
+    return 'aclasser';
+  }
+
+  // ------------------------------------------------------------------ nombres et dates
+  function montant(txt) {
+    if (txt == null) return NaN;
+    let s = String(txt).replace(/[\s  €]|EUR/gi, '').replace(/^\+/, '');
+    let neg = false;
+    if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+    if (s.endsWith('-')) { neg = true; s = s.slice(0, -1); }
+    if (!/^-?[\d.,]+$/.test(s) || !/\d/.test(s)) return NaN;
+    const ip = s.lastIndexOf('.'), ic = s.lastIndexOf(',');
+    const nbp = (s.match(/\./g) || []).length, nbc = (s.match(/,/g) || []).length;
+    if (ip >= 0 && ic >= 0) {
+      s = ip > ic ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
+    } else if (ic >= 0) {
+      s = nbc > 1 ? s.replace(/,/g, '') : s.replace(',', '.');
+    } else if (ip >= 0 && (nbp > 1 || /^-?[1-9]\d{0,2}\.\d{3}$/.test(s))) {
+      s = s.replace(/\./g, '');   // 1.234 = mille deux cent trente-quatre
+    }
+    const v = parseFloat(s);
+    if (isNaN(v)) return NaN;
+    return Math.round((neg ? -v : v) * 100) / 100;
+  }
+
+  const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+  const MOIS_COURTS = ['janv', 'fevr', 'mars', 'avr', 'mai', 'juin', 'juil', 'aout', 'sept', 'oct', 'nov', 'dec'];
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(a, m, j) {
+    if (a < 100) a += 2000;
+    if (m < 1 || m > 12 || j < 1 || j > 31 || a < 2000 || a > 2100) return null;
+    const d = new Date(Date.UTC(a, m - 1, j));
+    if (d.getUTCMonth() !== m - 1) return null;
+    return a + '-' + pad(m) + '-' + pad(j);
+  }
+
+  /** Date d'un relevé ou d'une facture → AAAA-MM-JJ (ou null). */
+  function date(txt) {
+    if (!txt) return null;
+    const s = String(txt).trim();
+    let m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return iso(+m[1], +m[2], +m[3]);
+    if ((m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/))) return iso(+m[3], +m[2], +m[1]);
+    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})/))) return iso(+m[1], +m[2], +m[3]);
+    return null;
+  }
+
+  // ------------------------------------------------------------------ relevés bancaires
+  function decouper(ligne, sep) {
+    const out = [];
+    let cur = '', q = false;
+    for (let i = 0; i < ligne.length; i++) {
+      const c = ligne[i];
+      if (q) {
+        if (c === '"') { if (ligne[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === sep) { out.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function separateur(lignes) {
+    const ech = lignes.slice(0, 30).join('\n');
+    const nb = { ';': 0, '\t': 0, ',': 0, '|': 0 };
+    for (const k in nb) nb[k] = ech.split(k).length;
+    // la virgule est aussi le séparateur décimal : on la pénalise
+    nb[','] = nb[','] / 2;
+    return Object.keys(nb).sort((a, b) => nb[b] - nb[a])[0];
+  }
+
+  function lireCSV(texte) {
+    const lignes = texte.replace(/\r\n?/g, '\n').split('\n').filter(l => l.trim());
+    if (!lignes.length) return [];
+    const sep = separateur(lignes);
+    const rows = lignes.map(l => decouper(l, sep));
+    const norm = h => sansAccents(h).toLowerCase();
+
+    // ligne d'en-tête : contient « date » et (montant | débit | crédit)
+    let h = -1;
+    for (let i = 0; i < Math.min(rows.length, 40); i++) {
+      const r = rows[i].map(norm).join('|');
+      if (/date/.test(r) && /(montant|amount|debit|credit|somme)/.test(r)) { h = i; break; }
+    }
+    const ops = [];
+    if (h >= 0) {
+      const head = rows[h].map(norm);
+      const idx = re => head.findIndex(x => re.test(x));
+      let iDate = head.findIndex(x => /^date( d[e']?.?op| op|$)/.test(x.trim()) || /date.*op/.test(x));
+      if (iDate < 0) iDate = idx(/date/);
+      const iMontant = idx(/montant|amount|somme/);
+      const iDebit = idx(/debit/);
+      const iCredit = idx(/credit/);
+      const iLib = [];
+      head.forEach((x, i) => { if (/(libell|label|description|intitul|detail|nature|beneficiaire|tiers|memo)/.test(x)) iLib.push(i); });
+      for (let i = h + 1; i < rows.length; i++) {
+        const r = rows[i];
+        const d = date(r[iDate]);
+        if (!d) continue;
+        let v;
+        if (iMontant >= 0 && r[iMontant] !== undefined && r[iMontant] !== '') v = montant(r[iMontant]);
+        else {
+          const deb = iDebit >= 0 ? montant(r[iDebit]) : NaN;
+          const cre = iCredit >= 0 ? montant(r[iCredit]) : NaN;
+          v = (isNaN(cre) ? 0 : Math.abs(cre)) - (isNaN(deb) ? 0 : Math.abs(deb));
+          if (isNaN(deb) && isNaN(cre)) v = NaN;
+        }
+        if (isNaN(v) || v === 0) continue;
+        const morceaux = [];
+        iLib.forEach(j => { const t = (r[j] || '').trim(); if (t && !morceaux.some(m => m.includes(t))) morceaux.push(t); });
+        let lib = morceaux.join(' — ');
+        if (!lib) lib = r.filter((c, j) => j !== iDate && isNaN(montant(c)) && /[a-z]/i.test(c)).sort((a, b) => b.length - a.length)[0] || 'Opération';
+        ops.push({ date: d, label: propre(lib), amount: v });
+      }
+      return ops;
+    }
+    // Sans en-tête : on repère dans chaque ligne une date, un montant et le texte le plus long
+    for (const r of rows) {
+      const iD = r.findIndex(c => date(c));
+      if (iD < 0) continue;
+      let v = NaN;
+      for (let j = 0; j < r.length; j++) {
+        if (j === iD || date(r[j])) continue;
+        if (/[.,]\d{1,2}$/.test(r[j].replace(/[\s€]/g, '')) || /^-?\d+$/.test(r[j])) { v = montant(r[j]); if (!isNaN(v)) break; }
+      }
+      if (isNaN(v) || v === 0) continue;
+      const textes = r.filter(c => /[a-z]{2}/i.test(c) && !date(c) && isNaN(montant(c)));
+      const lib = textes.filter((t, i) => textes.indexOf(t) === i).sort((a, b) => b.length - a.length).join(' — ') || 'Opération';
+      ops.push({ date: date(r[iD]), label: propre(lib), amount: v });
+    }
+    return ops;
+  }
+
+  function lireOFX(texte) {
+    const ops = [];
+    const blocs = texte.split(/<STMTTRN>/i).slice(1);
+    const tag = (b, t) => { const m = b.match(new RegExp('<' + t + '>([^<\\r\\n]*)', 'i')); return m ? m[1].trim() : ''; };
+    for (const b of blocs) {
+      const d = date(tag(b, 'DTPOSTED'));
+      const v = montant(tag(b, 'TRNAMT'));
+      if (!d || isNaN(v) || v === 0) continue;
+      const nom = tag(b, 'NAME'), memo = tag(b, 'MEMO');
+      const lib = [nom, memo].filter((x, i, a) => x && a.indexOf(x) === i && !(i === 1 && nom.includes(memo))).join(' — ');
+      ops.push({ date: d, label: propre(lib || 'Opération'), amount: v });
+    }
+    return ops;
+  }
+
+  function lireQIF(texte) {
+    const ops = [];
+    let cur = {};
+    for (const l of texte.replace(/\r/g, '').split('\n')) {
+      const c = l[0], v = l.slice(1).trim();
+      if (c === 'D') cur.date = date(v.replace(/'/g, '/'));
+      else if (c === 'T' || c === 'U') cur.amount = montant(v);
+      else if (c === 'P') cur.label = v;
+      else if (c === 'M' && !cur.label) cur.label = v;
+      else if (c === '^') {
+        if (cur.date && !isNaN(cur.amount) && cur.amount) ops.push({ date: cur.date, label: propre(cur.label || 'Opération'), amount: cur.amount });
+        cur = {};
+      }
+    }
+    return ops;
+  }
+
+  function propre(s) { return String(s).replace(/\s+/g, ' ').replace(/^"|"$/g, '').trim().slice(0, 200); }
+
+  /** Lit un relevé (CSV, OFX ou QIF). */
+  function lireReleve(nom, texte) {
+    const n = String(nom || '').toLowerCase();
+    if (/<OFX>|<STMTTRN>/i.test(texte) || n.endsWith('.ofx')) return lireOFX(texte);
+    if (/^!Type:/m.test(texte) || n.endsWith('.qif')) return lireQIF(texte);
+    return lireCSV(texte);
+  }
+
+  function signature(o) { return o.date + '|' + o.amount.toFixed(2) + '|' + cle(o.label); }
+
+  /** Garde seulement les opérations nouvelles (une même opération importée deux fois est ignorée). */
+  function nouvelles(existantes, lues) {
+    const compte = {};
+    existantes.forEach(o => { const s = signature(o); compte[s] = (compte[s] || 0) + 1; });
+    const out = [];
+    lues.forEach(o => {
+      const s = signature(o);
+      if (compte[s] > 0) compte[s]--;
+      else out.push(o);
+    });
+    return out;
+  }
+
+  // ------------------------------------------------------------------ factures (texte lu sur la photo)
+  const RE_MONTANT = /(?:^|[^\d,.])(\d{1,3}(?:[  .]\d{3})+|\d+)[,.](\d{2})(?![\d%])/g;
+
+  function montantsDe(ligne) {
+    const out = [];
+    let m;
+    RE_MONTANT.lastIndex = 0;
+    while ((m = RE_MONTANT.exec(ligne))) {
+      const v = parseFloat(m[1].replace(/[  .]/g, '') + '.' + m[2]);
+      if (!isNaN(v) && v > 0 && v < 1e6) out.push(v);
+    }
+    return out;
+  }
+
+  function dateTexte(t) {
+    const s = sansAccents(t).toLowerCase();
+    let m = s.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/);
+    if (m) { const d = iso(+m[3], +m[2], +m[1]); if (d) return d; }
+    m = s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+    if (m) { const d = iso(+m[1], +m[2], +m[3]); if (d) return d; }
+    m = s.match(/\b(\d{1,2})(?:er)?\s+(janv\w*|fevr\w*|mars|avr\w*|mai|juin|juil\w*|aout|sept\w*|oct\w*|nov\w*|dec\w*)\.?\s+(\d{4})\b/);
+    if (m) {
+      const mo = MOIS_COURTS.findIndex(c => m[2].startsWith(c)) + 1;
+      const d = iso(+m[3], mo, +m[1]);
+      if (d) return d;
+    }
+    return null;
+  }
+
+  /** À partir du texte d'une facture : montant TTC, date, fournisseur, TVA. */
+  function lireFacture(texte, aujourdhui) {
+    const lignes = String(texte || '').split(/\n/).map(l => l.trim()).filter(Boolean);
+    const res = { amount: null, date: null, vendor: '', tva: null };
+    if (!lignes.length) return res;
+    const U = lignes.map(l => sansAccents(l).toUpperCase());
+
+    // Montant : on cherche d'abord les mots qui annoncent le total
+    const prio = [/NET\s*A\s*PAYER/, /TOTAL\s*T\.?T\.?C/, /MONTANT\s*T\.?T\.?C/, /TOTAL\s*A\s*PAYER/, /RESTE\s*A\s*PAYER/, /MONTANT\s*(DU|A\s*REGLER|REGLE|PAYE)/, /\bTTC\b/, /\bTOTAL\b(?!\s*H\.?T)/, /\bA\s*PAYER\b/, /\bMONTANT\b/, /\bCB\b|CARTE BANCAIRE|PAIEMENT/];
+    outer:
+    for (const re of prio) {
+      for (let i = 0; i < U.length; i++) {
+        if (!re.test(U[i]) || /SOUS[- ]?TOTAL|\bHT\b|H\.T|TVA/.test(U[i]) && !/TTC/.test(U[i])) continue;
+        let v = montantsDe(lignes[i]);
+        if (!v.length && i + 1 < lignes.length) v = montantsDe(lignes[i + 1]);
+        if (v.length) { res.amount = Math.max(...v); break outer; }
+      }
+    }
+    if (res.amount == null) {
+      const tous = lignes.flatMap(l => /%/.test(l) ? [] : montantsDe(l));
+      if (tous.length) res.amount = Math.max(...tous);
+    }
+
+    // TVA
+    for (let i = 0; i < U.length; i++) {
+      if (/\bTVA\b|T\.V\.A/.test(U[i]) && !/N[°O]?\s*TVA|INTRACOM|EXONER/.test(U[i])) {
+        const v = montantsDe(lignes[i].replace(/\d+[,.]\d+\s*%/g, ''));
+        if (v.length && (!res.amount || v[v.length - 1] < res.amount)) { res.tva = v[v.length - 1]; break; }
+      }
+    }
+
+    // Date : de préférence sur une ligne « date » ou « facture », et jamais dans le futur
+    const max = aujourdhui || new Date().toISOString().slice(0, 10);
+    const candidats = [];
+    lignes.forEach((l, i) => { const d = dateTexte(l); if (d && d <= max) candidats.push({ d, bon: /DATE|FACTURE|EMIS|LE /.test(U[i]) && !/ECHEANCE|LIMITE|VALIDIT/.test(U[i]) }); });
+    const bon = candidats.find(c => c.bon) || candidats[0];
+    if (bon) res.date = bon.d;
+
+    // Fournisseur : première ligne qui ressemble à un nom
+    const exclus = /^(FACTURE|TICKET|RECU|DEVIS|DATE|N[°O]|CLIENT|PAGE|TEL|T[EÉ]L[EÉ]PHONE|SIRET|SIREN|TVA|ADRESSE|WWW|HTTP|BON|COMMANDE|DUPLICATA|ORIGINAL|BIENVENUE|MERCI)/;
+    for (let i = 0; i < Math.min(8, U.length); i++) {
+      const l = lignes[i];
+      if (l.length < 3 || l.length > 45 || exclus.test(U[i]) || !/[A-Za-z]{3}/.test(l) || /\d{4,}/.test(l) || /@/.test(l)) continue;
+      res.vendor = l.replace(/\s+/g, ' ');
+      break;
+    }
+    return res;
+  }
+
+  /** Opérations bancaires qui correspondent à une facture (même montant, dates proches, sans justificatif). */
+  function correspondances(ops, fac) {
+    if (!fac || !fac.amount) return [];
+    const ref = fac.date ? Date.parse(fac.date) : null;
+    return ops.filter(o => o.amount < 0 && Math.abs(Math.abs(o.amount) - fac.amount) < 0.015 && !(o.docs && o.docs.length))
+      .map(o => ({ o, ecart: ref ? Math.abs(Date.parse(o.date) - ref) / 864e5 : 0 }))
+      .filter(x => x.ecart <= 45)
+      .sort((a, b) => a.ecart - b.ecart)
+      .map(x => x.o);
+  }
+
+  // ------------------------------------------------------------------ exercices et totaux
+  /** Exercice qui contient la date. debut = mois de début (1 = janvier). Renvoie l'année de clôture. */
+  function exerciceDe(d, debut) {
+    const a = +d.slice(0, 4), m = +d.slice(5, 7);
+    if (debut === 1) return a;
+    return m >= debut ? a + 1 : a;
+  }
+  function bornes(annee, debut) {
+    if (debut === 1) return [annee + '-01-01', annee + '-12-31'];
+    const fin = new Date(Date.UTC(annee, debut - 1, 0));
+    return [(annee - 1) + '-' + pad(debut) + '-01', fin.toISOString().slice(0, 10)];
+  }
+
+  function typeOp(o) {
+    const c = CAT[o.cat] || CAT.aclasser;
+    if (c.type === 'auto') return o.amount > 0 ? 'rec' : 'dep';
+    return c.type;
+  }
+
+  function totaux(ops) {
+    let rec = 0, dep = 0;
+    const parCat = {}, parMois = {};
+    ops.forEach(o => {
+      const t = typeOp(o);
+      if (t === 'neutre') return;
+      // Une dépense remboursée (montant positif dans une catégorie de dépense) diminue la dépense
+      if (t === 'rec') rec += o.amount; else dep += -o.amount;
+      parCat[o.cat] = (parCat[o.cat] || 0) + Math.abs(o.amount) * (t === 'rec' ? Math.sign(o.amount) : -Math.sign(o.amount));
+      const m = o.date.slice(0, 7);
+      parMois[m] = parMois[m] || { rec: 0, dep: 0 };
+      if (t === 'rec') parMois[m].rec += o.amount; else parMois[m].dep += -o.amount;
+    });
+    return { rec: r2(rec), dep: r2(dep), resultat: r2(rec - dep), parCat, parMois };
+  }
+
+  function r2(v) { return Math.round(v * 100) / 100; }
+
+  // ------------------------------------------------------------------ pistes d'économies
+  function mediane(a) { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; }
+
+  /**
+   * ops : toutes les opérations ; debut / fin : période étudiée (AAAA-MM-JJ).
+   * Renvoie abonnements, hausses de prix, doublons possibles, postes en hausse, dépenses sans justificatif.
+   */
+  function analyser(ops, debut, fin) {
+    const dep = ops.filter(o => o.amount < 0 && typeOp(o) === 'dep');
+    const periode = dep.filter(o => o.date >= debut && o.date <= fin);
+
+    // 1. Dépenses qui reviennent chaque mois (abonnements, prélèvements)
+    const groupes = {};
+    // (rémunération, cotisations, salaires, loyer, impôts, emprunts : réguliers mais pas des abonnements à revoir)
+    const horsAbos = ['remu', 'cotis', 'perso', 'loyer', 'taxes', 'emprunt'];
+    dep.filter(o => !horsAbos.includes(o.cat)).forEach(o => { const k = cle(o.label) || o.label; (groupes[k] = groupes[k] || []).push(o); });
+    const abonnements = [], hausses = [];
+    const unAn = new Date(Date.parse(fin) - 365 * 864e5).toISOString().slice(0, 10);
+    Object.entries(groupes).forEach(([k, liste]) => {
+      liste.sort((a, b) => a.date < b.date ? -1 : 1);
+      const mois = new Set(liste.map(o => o.date.slice(0, 7)));
+      if (mois.size < 3) return;
+      const montants = liste.map(o => -o.amount);
+      const med = mediane(montants);
+      const ecarts = montants.map(v => Math.abs(v - med) / Math.max(med, 1));
+      const stable = mediane(ecarts) < 0.25;
+      if (!stable) return;
+      const surAn = liste.filter(o => o.date > unAn && o.date <= fin).reduce((s, o) => s - o.amount, 0);
+      const dernier = liste[liste.length - 1];
+      if (dernier.date < new Date(Date.parse(fin) - 75 * 864e5).toISOString().slice(0, 10)) return; // arrêté
+      abonnements.push({ cle: k, label: dernier.label, cat: dernier.cat, mensuel: r2(med), annuel: r2(surAn), nb: liste.length });
+      // 2. Hausse de prix : le dernier prélèvement dépasse nettement les précédents
+      const avant = montants.slice(0, -1);
+      const ref = mediane(avant.slice(-6));
+      const der = -dernier.amount;
+      if (avant.length >= 2 && der > ref * 1.05 && der - ref >= 1) {
+        hausses.push({ label: dernier.label, avant: r2(ref), maintenant: r2(der), pct: Math.round((der / ref - 1) * 100), annuel: r2((der - ref) * 12) });
+      }
+    });
+    abonnements.sort((a, b) => b.annuel - a.annuel);
+
+    // 3. Doublons possibles : même montant, même libellé, à moins de 3 jours d'écart
+    const doublons = [];
+    const tri = [...periode].sort((a, b) => a.date < b.date ? -1 : 1);
+    for (let i = 0; i < tri.length; i++) {
+      for (let j = i + 1; j < tri.length; j++) {
+        const a = tri[i], b = tri[j];
+        if ((Date.parse(b.date) - Date.parse(a.date)) / 864e5 > 3) break;
+        if (a.amount === b.amount && cle(a.label) === cle(b.label) && !a.okDoublon && !b.okDoublon) doublons.push([a, b]);
+      }
+    }
+
+    // 4. Postes en hausse par rapport à la même période un an plus tôt
+    const decale = d => (+d.slice(0, 4) - 1) + d.slice(4);
+    const d1 = decale(debut), f1 = decale(fin);
+    const somme = (liste) => { const s = {}; liste.forEach(o => { s[o.cat] = (s[o.cat] || 0) - o.amount; }); return s; };
+    const maintenant = somme(periode);
+    const avantAn = somme(dep.filter(o => o.date >= d1 && o.date <= f1));
+    const postes = Object.keys(maintenant).filter(c => avantAn[c] > 50 && maintenant[c] > avantAn[c] * 1.2 && maintenant[c] - avantAn[c] > 200)
+      .map(c => ({ cat: c, avant: r2(avantAn[c]), maintenant: r2(maintenant[c]), pct: Math.round((maintenant[c] / avantAn[c] - 1) * 100) }))
+      .sort((a, b) => (b.maintenant - b.avant) - (a.maintenant - a.avant));
+
+    // 5. Dépenses sans justificatif (hors prélèvements d'organismes, qui ont leurs propres avis)
+    const sansPiece = periode.filter(o => !(o.docs && o.docs.length) && !['cotis', 'taxes', 'banque', 'remu', 'perso'].includes(o.cat))
+      .sort((a, b) => a.amount - b.amount);
+    const montantSansPiece = r2(sansPiece.reduce((s, o) => s - o.amount, 0));
+
+    // 6. Frais bancaires de la période
+    const frais = r2(periode.filter(o => o.cat === 'banque').reduce((s, o) => s - o.amount, 0));
+    const aClasser = ops.filter(o => o.cat === 'aclasser' && o.date >= debut && o.date <= fin).length;
+
+    return { abonnements, hausses, doublons, postes, sansPiece, montantSansPiece, frais, aClasser };
+  }
+
+  // ------------------------------------------------------------------ fiscalité (SELARL à l'IS, gérant majoritaire)
+  const PARAMS_DEFAUT = {
+    tauxReduit: true,      // 15 % jusqu'à 42 500 € (PME éligible)
+    seuilReduit: 42500,
+    tauxNormal: 25,
+    tauxReduitVal: 15,
+    pfu: 31.4,             // flat tax 2026 : 12,8 % d'impôt + 18,6 % de prélèvements sociaux
+    pfuIR: 12.8,
+    tns: 45,               // cotisations sociales du gérant, en % de sa rémunération nette (ordre de grandeur)
+    tmi: 30,               // tranche marginale d'impôt sur le revenu du foyer
+    capital: 0, primes: 0, cca: 0,
+    parts: 100,            // part des parts sociales détenue par le gérant
+    distribue: 100,        // part du bénéfice après impôt versée en dividendes
+  };
+
+  function impotSocietes(benef, p) {
+    if (benef <= 0) return 0;
+    if (!p.tauxReduit) return benef * p.tauxNormal / 100;
+    const a = Math.min(benef, p.seuilReduit);
+    return a * p.tauxReduitVal / 100 + Math.max(0, benef - p.seuilReduit) * p.tauxNormal / 100;
+  }
+
+  /** Un scénario : rémunération nette R du gérant. P = résultat avant rémunération du gérant et ses cotisations. */
+  function scenario(P, R, p) {
+    const t = p.tns / 100;
+    const cot = R * t;
+    const benef = P - R - cot;
+    const is = impotSocietes(benef, p);
+    const apresIS = Math.max(0, benef - is);
+    const distribue = apresIS * p.distribue / 100;
+    const divGerant = distribue * p.parts / 100;
+    const seuil = 0.10 * (p.capital + p.primes + p.cca);
+    const divBas = Math.min(divGerant, seuil), divHaut = divGerant - divBas;
+    const impDivBas = divBas * p.pfu / 100;
+    // Au-delà des 10 % : cotisations sociales d'indépendant (au lieu des prélèvements sociaux) + 12,8 % d'impôt
+    const cotDivHaut = divHaut * t / (1 + t);
+    const irDivHaut = divHaut * p.pfuIR / 100;
+    const irR = R * 0.9 * p.tmi / 100;   // abattement de 10 % pour frais
+    const net = R - irR + divGerant - impDivBas - cotDivHaut - irDivHaut;
+    return {
+      R: r2(R), cot: r2(cot), benef: r2(benef), is: r2(is), divGerant: r2(divGerant), seuil: r2(seuil),
+      divBas: r2(divBas), divHaut: r2(divHaut), impDiv: r2(impDivBas + cotDivHaut + irDivHaut), irR: r2(irR),
+      net: r2(net), garde: r2(apresIS - distribue), prelev: r2(cot + is + irR + impDivBas + cotDivHaut + irDivHaut),
+    };
+  }
+
+  function simuler(P, pIn, Ractuel) {
+    const p = Object.assign({}, PARAMS_DEFAUT, pIn || {});
+    if (!(P > 0)) return null;
+    const t = p.tns / 100;
+    const Rmax = P / (1 + t);
+    let meilleur = null;
+    const courbe = [];
+    for (let i = 0; i <= 200; i++) {
+      const s = scenario(P, Rmax * i / 200, p);
+      courbe.push(s);
+      if (!meilleur || s.net > meilleur.net + 0.5) meilleur = s;
+    }
+    const toutDividendes = scenario(P, 0, p), toutRemuneration = scenario(P, Rmax, p);
+    // arrondi à 500 € près pour une rémunération « lisible », sans jamais faire moins bien que les extrêmes
+    const arrondi = scenario(P, Math.min(Rmax, Math.round(meilleur.R / 500) * 500), p);
+    if (arrondi.net >= meilleur.net - 50 && arrondi.net >= Math.max(toutDividendes.net, toutRemuneration.net)) meilleur = arrondi;
+    return {
+      P: r2(P), params: p,
+      toutDividendes, toutRemuneration,
+      actuel: Ractuel > 0 ? scenario(P, Math.min(Ractuel, Rmax), p) : null,
+      meilleur, courbe,
+    };
+  }
+
+  // ------------------------------------------------------------------ export pour l'expert-comptable
+  function euros(v) { return (Math.round(v * 100) / 100).toFixed(2).replace('.', ','); }
+
+  function nomFichierDoc(o, doc, n) {
+    const ext = (doc.file.split('.').pop() || 'jpg').toLowerCase();
+    const lib = sansAccents(o.label).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30);
+    return o.date + '_' + lib + '_' + euros(Math.abs(o.amount)) + (n ? '_' + (n + 1) : '') + '.' + ext;
+  }
+
+  function csvComptable(ops, docsParId) {
+    const ech = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+    const lignes = [['Date', 'Libellé', 'Catégorie', 'Nature', 'Montant (€)', 'Justificatif(s)', 'Note'].map(ech).join(';')];
+    const fichiers = [];
+    ops.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
+      const noms = [];
+      (o.docs || []).forEach((id, n) => {
+        const d = docsParId[id];
+        if (!d) return;
+        const nom = nomFichierDoc(o, d, n);
+        noms.push(nom);
+        fichiers.push({ file: d.file, name: nom });
+      });
+      const t = typeOp(o);
+      const nature = t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Hors résultat';
+      const dt = o.date.split('-').reverse().join('/');
+      lignes.push([dt, o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
+    });
+    return { csv: lignes.join('\r\n'), fichiers };
+  }
+
+  const API = {
+    CATS, CAT, cle, categoriser, montant, date, lireReleve, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
+    impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2,
+  };
+  if (typeof module !== 'undefined') module.exports = API; else root.L = API;
+})(this);

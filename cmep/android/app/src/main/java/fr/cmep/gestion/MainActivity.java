@@ -1,0 +1,451 @@
+package fr.cmep.gestion;
+
+import android.app.Activity;
+import android.app.KeyguardManager;
+import android.content.ClipData;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import androidx.core.content.FileProvider;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.util.HashMap;
+
+/**
+ * Appli « CMEP Gestion » : l'interface est une page (dossier cmep/site) affichée en plein écran.
+ * Ce fichier ne fait que le lien avec le téléphone : appareil photo, fichiers, lecture des
+ * factures, partage, verrouillage. Les calculs sont faits dans la page.
+ */
+public class MainActivity extends Activity {
+
+    static final String HOST = "cmep.app";
+    static final String HOME = "https://" + HOST + "/index.html";
+    static final String AUTH = "fr.cmep.gestion.fichiers";
+
+    static final int REQ_PHOTO = 1, REQ_DOC = 2, REQ_RELEVE = 3, REQ_SAUVER = 4, REQ_RESTAURER = 5,
+        REQ_DEVERROUILLER = 6;
+
+    private WebView web;
+    private Store store;
+    private File photoEnCours;
+    private String sauvegardeEnAttente;     // données à écrire dans le fichier choisi
+    private boolean enAttenteResultat = false;
+    private boolean verrouille = false;
+    private long misEnPause = 0;
+    private Intent partageRecu;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // Pas de capture d'écran de l'appli dans la liste des applis récentes (données sensibles)
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        store = new Store(this);
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(0xF5, 0xF6, 0xF8));
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setTextZoom(100);
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !HOST.equalsIgnoreCase(request.getUrl().getHost());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (!HOST.equalsIgnoreCase(u.getHost())) {
+                    return vide(403);  // rien ne sort sur internet
+                }
+                String path = u.getPath() == null ? "" : u.getPath().replaceFirst("^/+", "");
+                if (path.isEmpty()) path = "index.html";
+                if (path.contains("..")) return vide(404);
+                try {
+                    if (path.startsWith("doc/")) {
+                        File f = store.doc(path.substring(4));
+                        if (!f.exists()) return vide(404);
+                        return new WebResourceResponse(mime(f.getName()), null, new FileInputStream(f));
+                    }
+                    InputStream in = getAssets().open(path);
+                    return new WebResourceResponse(mime(path), "utf-8", in);
+                } catch (Exception e) {
+                    return vide(404);
+                }
+            }
+        });
+        partageRecu = getIntent();
+        if (doitVerrouiller()) verrouiller();
+        web.loadUrl(HOME);
+    }
+
+    private static WebResourceResponse vide(int code) {
+        return new WebResourceResponse("text/plain", "utf-8", code, "Non",
+            new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    static String mime(String p) {
+        String l = p.toLowerCase();
+        if (l.endsWith(".html")) return "text/html";
+        if (l.endsWith(".js")) return "application/javascript";
+        if (l.endsWith(".css")) return "text/css";
+        if (l.endsWith(".svg")) return "image/svg+xml";
+        if (l.endsWith(".png")) return "image/png";
+        if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
+        if (l.endsWith(".webp")) return "image/webp";
+        if (l.endsWith(".pdf")) return "application/pdf";
+        return "application/octet-stream";
+    }
+
+    void js(String code) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    void message(String m) {
+        runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+    }
+
+    // ---------------------------------------------------------------- verrouillage
+
+    private boolean doitVerrouiller() {
+        if (!store.verrouActif()) return false;
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        return km != null && km.isDeviceSecure();
+    }
+
+    private void verrouiller() {
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        Intent i = km == null ? null : km.createConfirmDeviceCredentialIntent(
+            "CMEP Gestion", "Déverrouillez pour voir les comptes de la société");
+        if (i == null) return;
+        verrouille = true;
+        web.setVisibility(View.INVISIBLE);
+        enAttenteResultat = true;
+        startActivityForResult(i, REQ_DEVERROUILLER);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        misEnPause = SystemClock.elapsedRealtime();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        boolean absentLongtemps = misEnPause > 0 && SystemClock.elapsedRealtime() - misEnPause > 120_000;
+        if (!verrouille && !enAttenteResultat && absentLongtemps && doitVerrouiller()) verrouiller();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        partageRecu = intent;
+        js("window.App && App.pret && App.pret()");
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.App && App.retour ? App.retour() : false", v -> {
+            if (!"true".equals(v)) moveTaskToBack(true);
+        });
+    }
+
+    // ---------------------------------------------------------------- retours des autres applis
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        enAttenteResultat = false;
+        misEnPause = 0;
+        if (requestCode == REQ_DEVERROUILLER) {
+            if (resultCode == RESULT_OK) {
+                verrouille = false;
+                web.setVisibility(View.VISIBLE);
+            } else {
+                finish();
+            }
+            return;
+        }
+        if (resultCode != RESULT_OK) {
+            if (requestCode == REQ_PHOTO && photoEnCours != null) photoEnCours.delete();
+            js("App.annule && App.annule()");
+            return;
+        }
+        Uri uri = data == null ? null : data.getData();
+        switch (requestCode) {
+            case REQ_PHOTO:
+                if (photoEnCours != null && photoEnCours.length() > 0) {
+                    nouveauDocument(photoEnCours, "Photo du " + Store.aujourdhui());
+                }
+                break;
+            case REQ_DOC:
+                if (data != null && data.getClipData() != null) {
+                    ClipData c = data.getClipData();
+                    for (int i = 0; i < c.getItemCount(); i++) importerDocument(c.getItemAt(i).getUri());
+                } else if (uri != null) {
+                    importerDocument(uri);
+                }
+                break;
+            case REQ_RELEVE:
+                if (uri != null) {
+                    new Thread(() -> {
+                        try {
+                            String nom = store.nomDe(uri);
+                            String texte = store.lireTexte(uri);
+                            js("App.onReleve(" + JSONObject.quote(nom) + "," + JSONObject.quote(texte) + ")");
+                        } catch (Exception e) {
+                            message("Impossible de lire ce fichier : " + e.getMessage());
+                        }
+                    }).start();
+                }
+                break;
+            case REQ_SAUVER:
+                if (uri != null && sauvegardeEnAttente != null) {
+                    String json = sauvegardeEnAttente;
+                    sauvegardeEnAttente = null;
+                    new Thread(() -> {
+                        try {
+                            store.sauvegarderVers(uri, json);
+                            message("Sauvegarde enregistrée");
+                        } catch (Exception e) {
+                            message("Sauvegarde impossible : " + e.getMessage());
+                        }
+                    }).start();
+                }
+                break;
+            case REQ_RESTAURER:
+                if (uri != null) {
+                    new Thread(() -> {
+                        try {
+                            String json = store.restaurerDepuis(uri);
+                            js("App.onRestaure(" + JSONObject.quote(json) + ")");
+                        } catch (Exception e) {
+                            message("Restauration impossible : " + e.getMessage());
+                        }
+                    }).start();
+                }
+                break;
+        }
+    }
+
+    private void importerDocument(Uri uri) {
+        new Thread(() -> {
+            try {
+                String nom = store.nomDe(uri);
+                File f = store.copierDocument(uri, nom);
+                nouveauDocument(f, nom);
+            } catch (Exception e) {
+                message("Impossible d'importer ce fichier : " + e.getMessage());
+            }
+        }).start();
+    }
+
+    /** Le fichier est rangé : on lit le texte de la facture puis on prévient la page. */
+    private void nouveauDocument(File f, String nom) {
+        js("App.lecture && App.lecture(true)");
+        Ocr.lire(this, f, texte -> {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("file", f.getName());
+                o.put("name", nom);
+                o.put("mime", mime(f.getName()));
+                o.put("text", texte == null ? "" : texte);
+                js("App.onDocument(" + o + ")");
+            } catch (Exception ignored) { }
+        });
+    }
+
+    private Uri uriPartage(File f) {
+        return FileProvider.getUriForFile(this, AUTH, f);
+    }
+
+    private void partager(File f, String type, String titre) {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType(type);
+        i.putExtra(Intent.EXTRA_STREAM, uriPartage(f));
+        i.putExtra(Intent.EXTRA_SUBJECT, titre);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(i, titre));
+    }
+
+    // ---------------------------------------------------------------- pont avec la page
+
+    class Bridge {
+        @JavascriptInterface
+        public String charger() {
+            return store.charger();
+        }
+
+        @JavascriptInterface
+        public boolean enregistrer(String json) {
+            return store.enregistrer(json);
+        }
+
+        @JavascriptInterface
+        public void verrou(boolean actif) {
+            store.setVerrou(actif);
+        }
+
+        @JavascriptInterface
+        public boolean verrouPossible() {
+            KeyguardManager km = getSystemService(KeyguardManager.class);
+            return km != null && km.isDeviceSecure();
+        }
+
+        /** Document reçu par « Partager » depuis une autre appli (au lancement). */
+        @JavascriptInterface
+        public void partageEntrant() {
+            Intent in = partageRecu;
+            partageRecu = null;
+            if (in == null || !Intent.ACTION_SEND.equals(in.getAction())) return;
+            Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (u != null) importerDocument(u);
+        }
+
+        @JavascriptInterface
+        public void photo() {
+            runOnUiThread(() -> {
+                try {
+                    photoEnCours = store.nouveauFichierDoc("jpg");
+                    Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    i.putExtra(MediaStore.EXTRA_OUTPUT, uriPartage(photoEnCours));
+                    i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    enAttenteResultat = true;
+                    startActivityForResult(i, REQ_PHOTO);
+                } catch (Exception e) {
+                    enAttenteResultat = false;
+                    message("Appareil photo indisponible : " + e.getMessage());
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void choisirDocument() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"});
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                enAttenteResultat = true;
+                startActivityForResult(i, REQ_DOC);
+            });
+        }
+
+        @JavascriptInterface
+        public void choisirReleve() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                enAttenteResultat = true;
+                startActivityForResult(i, REQ_RELEVE);
+            });
+        }
+
+        @JavascriptInterface
+        public void ouvrirDocument(String fichier) {
+            runOnUiThread(() -> {
+                try {
+                    File f = store.doc(fichier);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(uriPartage(f), mime(f.getName()));
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(i);
+                } catch (Exception e) {
+                    message("Aucune appli pour ouvrir ce document");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void partagerDocument(String fichier) {
+            runOnUiThread(() -> {
+                try {
+                    File f = store.doc(fichier);
+                    partager(f, mime(f.getName()), f.getName());
+                } catch (Exception e) {
+                    message("Partage impossible");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void supprimerDocument(String fichier) {
+            store.doc(fichier).delete();
+        }
+
+        @JavascriptInterface
+        public void relireDocument(String fichier) {
+            File f = store.doc(fichier);
+            Ocr.lire(MainActivity.this, f, texte ->
+                js("App.onRelu(" + JSONObject.quote(fichier) + "," + JSONObject.quote(texte == null ? "" : texte) + ")"));
+        }
+
+        /** Dossier pour l'expert-comptable : un tableau CSV + les justificatifs, en un seul zip. */
+        @JavascriptInterface
+        public void exporterComptable(String nomZip, String csv, String fichiersJson) {
+            new Thread(() -> {
+                try {
+                    JSONArray a = new JSONArray(fichiersJson);
+                    File zip = store.zipComptable(nomZip, csv, a);
+                    runOnUiThread(() -> partager(zip, "application/zip", nomZip));
+                } catch (Exception e) {
+                    message("Export impossible : " + e.getMessage());
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void sauvegarder(String nom, String json) {
+            runOnUiThread(() -> {
+                sauvegardeEnAttente = json;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/zip");
+                i.putExtra(Intent.EXTRA_TITLE, nom);
+                enAttenteResultat = true;
+                startActivityForResult(i, REQ_SAUVER);
+            });
+        }
+
+        @JavascriptInterface
+        public void restaurer() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                enAttenteResultat = true;
+                startActivityForResult(i, REQ_RESTAURER);
+            });
+        }
+
+        @JavascriptInterface
+        public void toast(String m) {
+            message(m);
+        }
+    }
+}

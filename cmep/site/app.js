@@ -1,0 +1,686 @@
+/* CMEP Gestion — interface */
+(function () {
+  'use strict';
+  const A = window.Android || null;          // pont avec le téléphone (absent dans un navigateur)
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+  const fmt0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  const eur = v => fmt.format(v || 0);
+  const eur0 = v => fmt0.format(v || 0);
+  const dfr = d => d ? d.split('-').reverse().join('/') : '';
+  const NOMS_MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const COURTS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+  const auj = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  // ------------------------------------------------------------------ données
+  let D = null;
+  function vierge() {
+    return { version: 1, ops: [], docs: [], regles: {}, reglages: { societe: 'Selarl Groupe CMEP', debutExercice: 1, fisc: {} } };
+  }
+  function charger() {
+    let t = '';
+    try { t = A ? A.charger() : (localStorage.getItem('cmep') || ''); } catch (e) { }
+    try { D = t ? JSON.parse(t) : vierge(); } catch (e) { D = vierge(); }
+    const v = vierge();
+    D.ops = D.ops || []; D.docs = D.docs || []; D.regles = D.regles || {};
+    D.reglages = Object.assign(v.reglages, D.reglages || {});
+    D.reglages.fisc = D.reglages.fisc || {};
+  }
+  let minuteur = null;
+  function enregistrer() {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => {
+      const t = JSON.stringify(D);
+      try { if (A) { if (!A.enregistrer(t)) bulle('⚠️ Enregistrement impossible'); } else localStorage.setItem('cmep', t); } catch (e) { bulle('⚠️ ' + e.message); }
+    }, 250);
+  }
+  const docParId = id => D.docs.find(d => d.id === id);
+  const opParId = id => D.ops.find(o => o.id === id);
+  const opDuDoc = id => D.ops.find(o => (o.docs || []).includes(id));
+
+  // ------------------------------------------------------------------ exercice
+  let exercice = null;
+  function exercices() {
+    const deb = +D.reglages.debutExercice || 1;
+    const s = new Set([L.exerciceDe(auj(), deb)]);
+    D.ops.forEach(o => s.add(L.exerciceDe(o.date, deb)));
+    return [...s].sort((a, b) => b - a);
+  }
+  function libExercice(a) {
+    const deb = +D.reglages.debutExercice || 1;
+    return deb === 1 ? 'Exercice ' + a : 'Exercice ' + (a - 1) + '-' + a;
+  }
+  function majExercices() {
+    const liste = exercices();
+    if (!liste.includes(exercice)) exercice = liste[0];
+    $('#choixExercice').innerHTML = liste.map(a => `<option value="${a}" ${a === exercice ? 'selected' : ''}>${libExercice(a)}</option>`).join('');
+    $('#nomSociete').textContent = D.reglages.societe || 'Ma société';
+  }
+  function periode() { return L.bornes(exercice, +D.reglages.debutExercice || 1); }
+  function opsExercice() { const [a, b] = periode(); return D.ops.filter(o => o.date >= a && o.date <= b); }
+  /** Part de l'exercice déjà écoulée (pour projeter sur 12 mois). */
+  function partEcoulee() {
+    const [a, b] = periode();
+    const t = auj();
+    if (t > b) return 1;
+    if (t < a) return 0;
+    return (Date.parse(t) - Date.parse(a) + 864e5) / (Date.parse(b) - Date.parse(a) + 864e5);
+  }
+
+  // ------------------------------------------------------------------ petites aides d'affichage
+  function bulle(t, ms) {
+    const b = $('#bulle');
+    b.textContent = t; b.hidden = false;
+    clearTimeout(bulle.t); bulle.t = setTimeout(() => { b.hidden = true; }, ms || 2800);
+  }
+  const pile = [];   // fenêtres ouvertes (pour le bouton retour)
+  function ouvrir(html, apres) {
+    const f = $('#feuille');
+    f.innerHTML = '<div class="poignee"></div>' + html;
+    f.hidden = false; $('#voile').hidden = false;
+    f.scrollTop = 0;
+    f.querySelectorAll('[data-fermer]').forEach(b => b.onclick = fermer);
+    if (apres) apres(f);
+  }
+  function fermer() {
+    $('#feuille').hidden = true; $('#voile').hidden = true; $('#feuille').innerHTML = '';
+    if (pile.length) { const p = pile.pop(); p(); }
+  }
+  function entete(titre) { return `<div class="entete-f"><h2>${esc(titre)}</h2><button class="fermer" data-fermer>✕</button></div>`; }
+  function confirmer(question, oui, libOui, danger) {
+    ouvrir(entete('Confirmer') + `<p>${question}</p><div class="rangee"><button class="btn clair" data-fermer>Annuler</button><button class="btn ${danger ? 'danger' : ''}" id="cOui">${esc(libOui || 'Oui')}</button></div>`,
+      f => { f.querySelector('#cOui').onclick = () => { pile.length = 0; fermer(); oui(); }; });
+  }
+  function optionsCategories(sel) {
+    const groupes = [['Recettes', 'rec'], ['Dépenses', 'dep'], ['Hors résultat', 'neutre'], ['', 'auto']];
+    return groupes.map(([g, t]) => {
+      const opts = L.CATS.filter(c => c.type === t).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`).join('');
+      return g ? `<optgroup label="${g}">${opts}</optgroup>` : opts;
+    }).join('');
+  }
+  const cat = id => L.CAT[id] || L.CAT.aclasser;
+
+  // ------------------------------------------------------------------ navigation
+  let vue = 'accueil';
+  let filtreOps = { q: '', f: 'toutes', cle: '' };
+  function aller(v, opts) {
+    vue = v;
+    document.querySelectorAll('#onglets button').forEach(b => b.classList.toggle('actif', b.dataset.v === v));
+    if (opts) Object.assign(filtreOps, opts);
+    dessiner();
+    window.scrollTo(0, 0);
+  }
+  function dessiner() {
+    majExercices();
+    const m = $('#vue');
+    ({ accueil: vAccueil, operations: vOperations, documents: vDocuments, optimiser: vOptimiser, fiscalite: vFiscalite, reglages: vReglages }[vue] || vAccueil)(m);
+  }
+
+  // ------------------------------------------------------------------ ACCUEIL
+  function vAccueil(m) {
+    const ops = opsExercice();
+    const t = L.totaux(ops);
+    const part = partEcoulee();
+    const [deb] = periode();
+    const an = L.analyser(D.ops, ...periode());
+    let h = `<div class="actions">
+      <button class="gros" id="aPhoto"><span>📷</span>Photographier une facture</button>
+      <button class="gros clair" id="aReleve"><span>🏦</span>Importer un relevé</button></div>`;
+    h += `<div class="carte"><h2>${libExercice(exercice)}</h2><div class="chiffres">
+      <div class="chiffre"><div class="lib">Recettes</div><div class="val vert">${eur0(t.rec)}</div></div>
+      <div class="chiffre"><div class="lib">Dépenses</div><div class="val rouge">${eur0(t.dep)}</div></div>
+      <div class="chiffre large"><div class="lib">Résultat (avant impôt sur les sociétés)</div><div class="val">${eur0(t.resultat)}</div></div></div>`;
+    if (part > 0.05 && part < 0.97 && ops.length) h += `<p class="petit">Au rythme actuel, l'exercice finirait autour de <b>${eur0(t.resultat / part)}</b> de résultat.</p>`;
+    h += `</div>`;
+    if (!D.ops.length) {
+      h += `<div class="carte"><h2>Pour commencer</h2><p class="petit">1. Exportez le relevé du compte pro depuis l'appli ou le site de votre banque (format CSV, OFX ou QIF), puis touchez « Importer un relevé ».<br><br>2. Photographiez vos factures au fil de l'eau : l'appli lit le montant et la date, et les rattache toute seule à la bonne ligne du relevé.<br><br>Tout reste sur ce téléphone : l'appli n'a pas accès à internet.</p></div>`;
+      m.innerHTML = h; liaisonsActions(); return;
+    }
+    // alertes
+    const al = [];
+    if (an.aClasser) al.push(`<button class="alerte" data-go="aclasser"><span class="ico">❔</span><span><b>${an.aClasser} opération${an.aClasser > 1 ? 's' : ''} à classer</b><br><span class="petit">Choisissez une catégorie : l'appli s'en souviendra.</span></span></button>`);
+    if (an.sansPiece.length) al.push(`<button class="alerte" data-go="sanspiece"><span class="ico">📎</span><span><b>${an.sansPiece.length} dépense${an.sansPiece.length > 1 ? 's' : ''} sans justificatif</b> (${eur0(an.montantSansPiece)})<br><span class="petit">Une dépense sans facture peut être refusée en cas de contrôle.</span></span></button>`);
+    if (an.doublons.length) al.push(`<button class="alerte" data-go="optimiser"><span class="ico">⚠️</span><span><b>${an.doublons.length} doublon${an.doublons.length > 1 ? 's' : ''} possible${an.doublons.length > 1 ? 's' : ''}</b><br><span class="petit">Même montant, même libellé, à quelques jours d'écart.</span></span></button>`);
+    if (an.hausses.length) al.push(`<button class="alerte bleue" data-go="optimiser"><span class="ico">📈</span><span><b>${an.hausses.length} hausse${an.hausses.length > 1 ? 's' : ''} de prix repérée${an.hausses.length > 1 ? 's' : ''}</b><br><span class="petit">Abonnements dont le prix a augmenté.</span></span></button>`);
+    if (al.length) h += al.join('');
+    // barres mensuelles
+    const debM = +deb.slice(5, 7), debA = +deb.slice(0, 4);
+    let max = 1; const mois = [];
+    for (let i = 0; i < 12; i++) {
+      const mm = (debM - 1 + i) % 12, aa = debA + Math.floor((debM - 1 + i) / 12);
+      const k = aa + '-' + String(mm + 1).padStart(2, '0');
+      const v = t.parMois[k] || { rec: 0, dep: 0 };
+      max = Math.max(max, v.rec, v.dep);
+      mois.push({ l: COURTS[mm], ...v });
+    }
+    h += `<div class="carte"><h2>Mois par mois</h2><div class="mois">${mois.map(x => `<div class="m"><div class="duo"><div class="b r" style="height:${x.rec / max * 100}%"></div><div class="b d" style="height:${x.dep / max * 100}%"></div></div><div class="l">${x.l}</div></div>`).join('')}</div>
+      <div class="legende"><span><i style="background:#4ADE80"></i>Recettes</span><span><i style="background:#F87171"></i>Dépenses</span></div></div>`;
+    // postes de dépenses
+    const parPoste = {};
+    ops.forEach(o => { if (L.typeOp(o) === 'dep') parPoste[o.cat] = (parPoste[o.cat] || 0) - o.amount; });
+    const postes = Object.entries(parPoste).filter(([c, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    if (postes.length) {
+      h += `<div class="carte"><h2>Où part l'argent</h2>${postes.slice(0, 8).map(([c, v]) => `<div class="cat-ligne"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b>${eur0(v)}</b></div><div class="jauge"><div style="width:${Math.max(2, v / t.dep * 100)}%"></div></div></div>`).join('')}</div>`;
+    }
+    m.innerHTML = h;
+    liaisonsActions();
+    m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+      const g = b.dataset.go;
+      if (g === 'optimiser') aller('optimiser');
+      else aller('operations', { f: g, q: '', cle: '' });
+    });
+  }
+  function liaisonsActions() {
+    const p = $('#aPhoto'), r = $('#aReleve');
+    if (p) p.onclick = () => photo(null);
+    if (r) r.onclick = importerReleve;
+  }
+
+  // ------------------------------------------------------------------ OPÉRATIONS
+  let limite = 150;
+  function vOperations(m) {
+    const [a, b] = periode();
+    const q = L.sansAccents(filtreOps.q).toLowerCase();
+    let liste = D.ops.filter(o => o.date >= a && o.date <= b);
+    const f = filtreOps.f;
+    if (f === 'depenses') liste = liste.filter(o => L.typeOp(o) === 'dep');
+    if (f === 'recettes') liste = liste.filter(o => L.typeOp(o) === 'rec');
+    if (f === 'aclasser') liste = liste.filter(o => o.cat === 'aclasser');
+    if (f === 'sanspiece') liste = liste.filter(o => o.amount < 0 && L.typeOp(o) === 'dep' && !(o.docs && o.docs.length) && !['cotis', 'taxes', 'banque', 'remu', 'perso'].includes(o.cat));
+    if (filtreOps.cle) liste = liste.filter(o => (L.cle(o.label) || o.label) === filtreOps.cle);
+    if (q) liste = liste.filter(o => L.sansAccents(o.label + ' ' + cat(o.cat).label + ' ' + (o.note || '') + ' ' + Math.abs(o.amount).toFixed(2).replace('.', ',')).toLowerCase().includes(q));
+    liste.sort((x, y) => x.date < y.date ? 1 : x.date > y.date ? -1 : 0);
+    const puces = [['toutes', 'Toutes'], ['depenses', 'Dépenses'], ['recettes', 'Recettes'], ['aclasser', 'À classer'], ['sanspiece', 'Sans justificatif']];
+    let h = `<input class="recherche" id="q" type="search" placeholder="🔍 Rechercher (libellé, montant…)" value="${esc(filtreOps.q)}">
+      <div class="puces">${puces.map(([k, l]) => `<button class="puce ${f === k ? 'actif' : ''}" data-f="${k}">${l}</button>`).join('')}
+      ${filtreOps.cle ? `<button class="puce actif" data-f="__cle">✕ ${esc(filtreOps.cle)}</button>` : ''}</div>
+      <div class="rangee" style="margin:6px 0"><button class="btn clair mini" id="oReleve">🏦 Importer un relevé</button></div>`;
+    if (!liste.length) h += `<div class="vide">Aucune opération${D.ops.length ? ' pour ce filtre' : ''}.</div>`;
+    let moisCourant = '', total = 0;
+    const blocs = [];
+    liste.slice(0, limite).forEach(o => {
+      const mo = o.date.slice(0, 7);
+      if (mo !== moisCourant) {
+        moisCourant = mo;
+        const tot = liste.filter(x => x.date.slice(0, 7) === mo).reduce((s, x) => s + (L.typeOp(x) === 'neutre' ? 0 : x.amount), 0);
+        blocs.push(`<div class="groupe-mois"><span>${NOMS_MOIS[+mo.slice(5) - 1]} ${mo.slice(0, 4)}</span><span>${eur0(tot)}</span></div>`);
+      }
+      total += o.amount;
+      blocs.push(ligneOp(o));
+    });
+    h += blocs.join('');
+    if (liste.length > limite) h += `<button class="btn clair plein" id="plus">Afficher plus (${liste.length - limite} restantes)</button>`;
+    h += `<button class="fab" id="ajout" aria-label="Ajouter une opération">+</button>`;
+    m.innerHTML = h;
+    const champ = $('#q');
+    champ.oninput = () => { filtreOps.q = champ.value; const pos = champ.selectionStart; vOperations(m); const c = $('#q'); c.focus(); c.setSelectionRange(pos, pos); };
+    m.querySelectorAll('[data-f]').forEach(bt => bt.onclick = () => { if (bt.dataset.f === '__cle') filtreOps.cle = ''; else filtreOps.f = bt.dataset.f; limite = 150; vOperations(m); });
+    m.querySelectorAll('[data-op]').forEach(bt => bt.onclick = () => feuilleOp(bt.dataset.op));
+    $('#oReleve').onclick = importerReleve;
+    $('#ajout').onclick = () => feuilleOp(null);
+    const p = $('#plus'); if (p) p.onclick = () => { limite += 300; vOperations(m); };
+  }
+  function ligneOp(o) {
+    const c = cat(o.cat), t = L.typeOp(o);
+    const piece = (o.docs && o.docs.length) ? '📎 ' : '';
+    const couleur = t === 'neutre' ? '' : (o.amount > 0 ? 'vert' : '');
+    return `<button class="op" data-op="${o.id}"><div class="ic">${c.ico}</div><div class="mil"><div class="lib">${esc(o.label)}</div>
+      <div class="sous">${piece}${dfr(o.date)} · ${esc(c.label)}</div></div><div class="mt ${couleur}">${o.amount > 0 ? '+' : ''}${eur(o.amount)}</div></button>`;
+  }
+
+  function feuilleOp(id, opts) {
+    const nouveau = !id;
+    const o = nouveau ? { id: uid(), date: auj(), label: '', amount: 0, cat: 'aclasser', docs: [], note: '', src: 'manuel' } : JSON.parse(JSON.stringify(opParId(id)));
+    if (opts) Object.assign(o, opts);
+    let sens = o.amount > 0 ? 'rec' : 'dep';
+    const catAvant = o.cat;
+    const docs = (o.docs || []).map(docParId).filter(Boolean);
+    const h = entete(nouveau ? 'Nouvelle opération' : 'Opération') + `
+      <div class="bascule"><button data-s="dep" class="${sens === 'dep' ? 'actif' : ''}">Dépense</button><button data-s="rec" class="${sens === 'rec' ? 'actif' : ''}">Recette</button></div>
+      <div class="deux"><label class="champ">Date<input type="date" id="fDate" value="${o.date}"></label>
+      <label class="champ">Montant (€)<input id="fMt" inputmode="decimal" value="${o.amount ? Math.abs(o.amount).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></label></div>
+      <label class="champ">Libellé<input id="fLib" value="${esc(o.label)}" placeholder="Ex. : Pharmacie du centre – gants"></label>
+      <label class="champ">Catégorie<select id="fCat">${optionsCategories(o.cat)}</select></label>
+      <div id="similaires"></div>
+      <label class="champ">Note<textarea id="fNote" rows="2" placeholder="Facultatif">${esc(o.note || '')}</textarea></label>
+      <h3>Justificatifs</h3>
+      <div class="vignettes">${docs.map(d => vignette(d)).join('') || '<span class="petit">Aucun justificatif.</span>'}</div>
+      <div class="rangee"><button class="btn clair mini" id="jPhoto">📷 Photo</button><button class="btn clair mini" id="jFichier">📄 Fichier</button><button class="btn clair mini" id="jListe">🔗 Existant</button></div>
+      <button class="btn or plein" id="fOk">Enregistrer</button>
+      ${nouveau ? '' : '<button class="btn danger plein" id="fSuppr">Supprimer l\'opération</button>'}`;
+    ouvrir(h, f => {
+      f.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { sens = b.dataset.s; f.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('actif', x === b)); });
+      const majSim = () => {
+        const c = f.querySelector('#fCat').value;
+        const k = L.cle(f.querySelector('#fLib').value);
+        const n = k ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && x.cat !== c).length : 0;
+        f.querySelector('#similaires').innerHTML = (c !== catAvant && k) ? `<label class="case"><input type="checkbox" id="fApprendre" checked><span>Se souvenir : classer « ${esc(k)} » dans cette catégorie${n ? ` (et corriger les ${n} autres opérations semblables)` : ''}</span></label>` : '';
+      };
+      f.querySelector('#fCat').onchange = majSim;
+      f.querySelector('#fLib').oninput = () => {
+        if (nouveau && f.querySelector('#fCat').value === 'aclasser') {
+          const c = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
+          if (c !== 'aclasser') f.querySelector('#fCat').value = c;
+        }
+      };
+      const lire = () => {
+        const v = Math.abs(L.montant(f.querySelector('#fMt').value));
+        o.date = f.querySelector('#fDate').value || auj();
+        o.label = f.querySelector('#fLib').value.trim() || 'Opération';
+        o.amount = isNaN(v) ? 0 : (sens === 'rec' ? v : -v);
+        o.cat = f.querySelector('#fCat').value;
+        o.note = f.querySelector('#fNote').value.trim();
+      };
+      const sauver = () => {
+        lire();
+        if (!o.amount) { bulle('Indiquez un montant'); return false; }
+        const i = D.ops.findIndex(x => x.id === o.id);
+        if (i >= 0) D.ops[i] = o; else D.ops.push(o);
+        const ap = f.querySelector('#fApprendre');
+        if (ap && ap.checked) {
+          const k = L.cle(o.label);
+          D.regles[k] = o.cat;
+          D.ops.forEach(x => { if (L.cle(x.label) === k) x.cat = o.cat; });
+        }
+        enregistrer();
+        return true;
+      };
+      f.querySelector('#fOk').onclick = () => { if (sauver()) { pile.length = 0; fermer(); dessiner(); bulle('Enregistré'); } };
+      const sup = f.querySelector('#fSuppr');
+      if (sup) sup.onclick = () => { pile.push(() => feuilleOp(o.id)); confirmer('Supprimer cette opération ? Les justificatifs restent dans Documents.', () => { D.ops = D.ops.filter(x => x.id !== o.id); enregistrer(); dessiner(); }, 'Supprimer', true); };
+      const garderEtOuvrir = action => { if (!sauver()) return; action(); };
+      f.querySelector('#jPhoto').onclick = () => garderEtOuvrir(() => photo(o.id));
+      f.querySelector('#jFichier').onclick = () => garderEtOuvrir(() => fichier(o.id));
+      f.querySelector('#jListe').onclick = () => garderEtOuvrir(() => choisirDocPour(o.id));
+      f.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { if (!sauver()) return; pile.push(() => feuilleOp(o.id)); feuilleDoc(b.dataset.doc); });
+    });
+  }
+  function vignette(d) {
+    const img = /^image\//.test(d.mime || '') ? `style="background-image:url('doc/${encodeURIComponent(d.file)}')"` : '';
+    return `<button data-doc="${d.id}" ${img}>${img ? '' : '📄'}</button>`;
+  }
+  function choisirDocPour(opId) {
+    const libres = D.docs.filter(d => !opDuDoc(d.id)).sort((a, b) => (b.added || '') < (a.added || '') ? -1 : 1);
+    const o = opParId(opId);
+    // les documents dont le montant correspond passent en premier
+    libres.sort((a, b) => {
+      const ma = a.fac && a.fac.amount && Math.abs(a.fac.amount - Math.abs(o.amount)) < 0.015 ? 0 : 1;
+      const mb = b.fac && b.fac.amount && Math.abs(b.fac.amount - Math.abs(o.amount)) < 0.015 ? 0 : 1;
+      return ma - mb;
+    });
+    pile.push(() => feuilleOp(opId));
+    ouvrir(entete('Choisir un document') + (libres.length ? `<div class="liste-choix">${libres.map(d => `<button data-d="${d.id}">${esc(d.fac && d.fac.vendor || d.name)}<br><span class="petit">${d.fac && d.fac.amount ? eur(d.fac.amount) : ''} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}</span></button>`).join('')}</div>` : '<p class="vide">Tous les documents sont déjà rattachés.</p>'),
+      f => f.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { rattacher(b.dataset.d, opId); fermer(); bulle('Justificatif rattaché'); }));
+  }
+  function rattacher(docId, opId) {
+    D.ops.forEach(x => { if (x.docs) x.docs = x.docs.filter(i => i !== docId); });
+    const o = opParId(opId);
+    if (!o) return;
+    o.docs = o.docs || [];
+    if (!o.docs.includes(docId)) o.docs.push(docId);
+    enregistrer();
+  }
+
+  // ------------------------------------------------------------------ DOCUMENTS
+  let filtreDocs = 'tous';
+  function vDocuments(m) {
+    let liste = D.docs.slice().sort((a, b) => (a.added || '') < (b.added || '') ? 1 : -1);
+    if (filtreDocs === 'libres') liste = liste.filter(d => !opDuDoc(d.id));
+    let h = `<div class="actions"><button class="gros" id="dPhoto"><span>📷</span>Photographier</button><button class="gros clair" id="dFichier"><span>📄</span>Importer PDF / image</button></div>
+      <div class="puces"><button class="puce ${filtreDocs === 'tous' ? 'actif' : ''}" data-fd="tous">Tous (${D.docs.length})</button>
+      <button class="puce ${filtreDocs === 'libres' ? 'actif' : ''}" data-fd="libres">Non rattachés (${D.docs.filter(d => !opDuDoc(d.id)).length})</button></div>`;
+    if (!liste.length) h += `<div class="vide">Aucun document.<br><span class="petit">Astuce : depuis vos mails ou la galerie, « Partager » → CMEP Gestion.</span></div>`;
+    h += `<div class="grille">${liste.map(d => {
+      const o = opDuDoc(d.id);
+      const img = /^image\//.test(d.mime || '') ? `style="background-image:url('doc/${encodeURIComponent(d.file)}')"` : '';
+      return `<button class="doc" data-doc="${d.id}"><div class="vign" ${img}>${img ? '' : '📄'}</div><div class="info"><div class="n">${esc(d.fac && d.fac.vendor || d.name)}</div>
+        <div class="petit">${d.fac && d.fac.amount ? eur(d.fac.amount) : '—'} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}</div>
+        <div class="etat ${o ? 'vert' : 'orange'}">${o ? '✅ Rattaché' : '⚠️ Non rattaché'}</div></div></button>`;
+    }).join('')}</div>`;
+    m.innerHTML = h;
+    $('#dPhoto').onclick = () => photo(null);
+    $('#dFichier').onclick = () => fichier(null);
+    m.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { filtreDocs = b.dataset.fd; vDocuments(m); });
+    m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
+  }
+
+  function feuilleDoc(id) {
+    const d = docParId(id);
+    if (!d) return;
+    const o = opDuDoc(id);
+    const fac = d.fac || {};
+    const cands = o ? [] : L.correspondances(D.ops, fac).slice(0, 5);
+    const img = /^image\//.test(d.mime || '');
+    let h = entete(fac.vendor || 'Document') +
+      (img ? `<img class="apercu" src="doc/${encodeURIComponent(d.file)}" id="dOuvrir">` : `<div class="pdf" id="dOuvrir">📄<div class="petit">Toucher pour ouvrir</div></div>`) +
+      `<div class="carte"><h2>Lu sur la facture</h2>
+      <label class="champ">Fournisseur<input id="dVendeur" value="${esc(fac.vendor || '')}"></label>
+      <div class="deux"><label class="champ">Montant TTC (€)<input id="dMt" inputmode="decimal" value="${fac.amount ? fac.amount.toFixed(2).replace('.', ',') : ''}"></label>
+      <label class="champ">Date<input type="date" id="dDate" value="${fac.date || ''}"></label></div>
+      ${fac.tva ? `<p class="petit">TVA indiquée : ${eur(fac.tva)}</p>` : ''}
+      <button class="btn clair mini" id="dMaj">Mettre à jour</button></div>`;
+    if (o) {
+      h += `<div class="carte"><h2>Rattaché à</h2>${ligneOp(o)}<button class="btn clair mini" id="dDetacher">Détacher</button></div>`;
+    } else {
+      h += `<div class="carte"><h2>Rattacher à une opération</h2>`;
+      if (cands.length) h += `<p class="petit">Opérations du relevé avec le même montant :</p>` + cands.map(c => `<div style="display:flex;gap:6px;align-items:center">${ligneOp(c).replace('class="op"', 'class="op" style="flex:1"')}<button class="btn mini" data-lier="${c.id}">Lier</button></div>`).join('');
+      else h += `<p class="petit">Aucune ligne du relevé ne correspond${fac.amount ? ' à ' + eur(fac.amount) : ''} pour l'instant. Elle sera rattachée automatiquement à l'import du prochain relevé.</p>`;
+      h += `<button class="btn plein" id="dCreer">➕ Créer une dépense avec cette facture</button>
+        <p class="tres-petit">Par exemple si elle a été payée en espèces ou avec une autre carte.</p></div>`;
+    }
+    h += `<div class="rangee"><button class="btn clair" id="dPartager">Partager</button><button class="btn clair" id="dRelire">Relire</button><button class="btn danger" id="dSuppr">Supprimer</button></div>`;
+    ouvrir(h, f => {
+      f.querySelector('#dOuvrir').onclick = () => A && A.ouvrirDocument(d.file);
+      const lireChamps = () => {
+        const v = L.montant(f.querySelector('#dMt').value);
+        d.fac = { amount: isNaN(v) ? null : Math.abs(v), date: f.querySelector('#dDate').value || null, vendor: f.querySelector('#dVendeur').value.trim(), tva: fac.tva || null };
+        enregistrer();
+      };
+      f.querySelector('#dMaj').onclick = () => { lireChamps(); fermer(); feuilleDoc(id); };
+      const det = f.querySelector('#dDetacher');
+      if (det) det.onclick = () => { o.docs = o.docs.filter(x => x !== id); enregistrer(); fermer(); feuilleDoc(id); dessiner(); };
+      f.querySelectorAll('[data-lier]').forEach(b => b.onclick = () => { rattacher(id, b.dataset.lier); pile.length = 0; fermer(); dessiner(); bulle('Justificatif rattaché'); });
+      f.querySelectorAll('.op').forEach(b => b.onclick = () => { pile.push(() => feuilleDoc(id)); feuilleOp(b.dataset.op); });
+      const cr = f.querySelector('#dCreer');
+      if (cr) cr.onclick = () => {
+        lireChamps();
+        const fc = d.fac;
+        const lib = fc.vendor || d.name;
+        pile.length = 0;
+        feuilleOp(null, { date: fc.date || auj(), label: lib, amount: -(fc.amount || 0), cat: L.categoriser(lib + ' ' + (d.text || '').slice(0, 300), -1, D.regles), docs: [id], src: 'facture' });
+      };
+      f.querySelector('#dPartager').onclick = () => A && A.partagerDocument(d.file);
+      f.querySelector('#dRelire').onclick = () => { if (A) { $('#lecture').hidden = false; A.relireDocument(d.file); } };
+      f.querySelector('#dSuppr').onclick = () => { pile.push(() => feuilleDoc(id)); confirmer('Supprimer définitivement ce document du téléphone ?', () => {
+        D.ops.forEach(x => { if (x.docs) x.docs = x.docs.filter(i => i !== id); });
+        D.docs = D.docs.filter(x => x.id !== id);
+        if (A) A.supprimerDocument(d.file);
+        enregistrer(); dessiner();
+      }, 'Supprimer', true); };
+    });
+  }
+
+  // ------------------------------------------------------------------ photo, fichiers, relevés (retours du téléphone)
+  let opPourDoc = null;
+  function photo(opId) { opPourDoc = opId; if (A) A.photo(); else bulle('Disponible sur le téléphone'); }
+  function fichier(opId) { opPourDoc = opId; if (A) A.choisirDocument(); else bulle('Disponible sur le téléphone'); }
+  function importerReleve() { if (A) A.choisirReleve(); else bulle('Disponible sur le téléphone'); }
+
+  function onDocument(info) {
+    $('#lecture').hidden = true;
+    const fac = L.lireFacture(info.text, auj());
+    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 4000), fac };
+    D.docs.push(d);
+    enregistrer();
+    if (opPourDoc && opParId(opPourDoc)) {
+      const id = opPourDoc; opPourDoc = null;
+      rattacher(d.id, id);
+      pile.length = 0; fermer();
+      bulle('Justificatif ajouté');
+      feuilleOp(id);
+      return;
+    }
+    opPourDoc = null;
+    // rattachement automatique s'il n'y a qu'une seule ligne de relevé possible
+    const c = L.correspondances(D.ops, fac);
+    if (c.length === 1 && fac.date) {
+      rattacher(d.id, c[0].id);
+      bulle('✅ Facture de ' + eur(fac.amount) + ' rattachée à « ' + c[0].label.slice(0, 30) + ' »', 4000);
+    } else if (fac.amount) {
+      bulle('Facture lue : ' + eur(fac.amount) + (fac.date ? ' du ' + dfr(fac.date) : ''));
+    } else {
+      bulle('Montant non trouvé : complétez-le à la main');
+    }
+    pile.length = 0; fermer();
+    dessiner();
+    feuilleDoc(d.id);
+  }
+  function onRelu(fichierNom, texte) {
+    $('#lecture').hidden = true;
+    const d = D.docs.find(x => x.file === fichierNom);
+    if (!d) return;
+    d.text = (texte || '').slice(0, 4000);
+    d.fac = L.lireFacture(texte, auj());
+    enregistrer();
+    fermer(); feuilleDoc(d.id);
+    bulle(d.fac.amount ? 'Montant trouvé : ' + eur(d.fac.amount) : 'Montant toujours introuvable');
+  }
+
+  function onReleve(nom, texte) {
+    let lues = [];
+    try { lues = L.lireReleve(nom, texte); } catch (e) { lues = []; }
+    if (!lues.length) {
+      ouvrir(entete('Relevé non reconnu') + `<p>Aucune opération trouvée dans « ${esc(nom)} ».</p><p class="petit">Dans l'espace de votre banque, choisissez l'export des opérations au format <b>CSV</b> (ou Excel/CSV, OFX, QIF), pas le relevé PDF.</p><button class="btn plein" data-fermer>OK</button>`);
+      return;
+    }
+    const nv = L.nouvelles(D.ops, lues);
+    let auto = 0;
+    nv.forEach(o => {
+      o.id = uid(); o.docs = []; o.note = ''; o.src = 'releve';
+      o.cat = L.categoriser(o.label, o.amount, D.regles);
+      if (o.cat !== 'aclasser') auto++;
+      D.ops.push(o);
+    });
+    // factures déjà photographiées qui correspondent à une nouvelle ligne
+    let lies = 0;
+    D.docs.filter(d => !opDuDoc(d.id) && d.fac && d.fac.amount).forEach(d => {
+      const c = L.correspondances(nv, d.fac).filter(o => !(o.docs && o.docs.length));
+      if (c.length === 1) { c[0].docs.push(d.id); lies++; }
+    });
+    enregistrer();
+    const dates = lues.map(o => o.date).sort();
+    const deb = +D.reglages.debutExercice || 1;
+    if (nv.length) exercice = L.exerciceDe(nv.map(o => o.date).sort().pop(), deb);
+    ouvrir(entete('Relevé importé') + `<div class="carte">
+      <p><b>${lues.length}</b> opérations lues (du ${dfr(dates[0])} au ${dfr(dates[dates.length - 1])}).</p>
+      <p>✅ <b>${nv.length}</b> nouvelles ajoutées${lues.length - nv.length ? `, ${lues.length - nv.length} déjà présentes ignorées` : ''}.</p>
+      ${nv.length ? `<p>🏷️ ${auto} classées automatiquement, <b>${nv.length - auto}</b> à classer.</p>` : ''}
+      ${lies ? `<p>📎 ${lies} facture${lies > 1 ? 's' : ''} déjà photographiée${lies > 1 ? 's' : ''} rattachée${lies > 1 ? 's' : ''}.</p>` : ''}</div>
+      ${nv.length - auto ? '<button class="btn or plein" id="rClasser">Classer les opérations restantes</button>' : ''}
+      <button class="btn clair plein" data-fermer>Fermer</button>`, f => {
+      const b = f.querySelector('#rClasser');
+      if (b) b.onclick = () => { fermer(); aller('operations', { f: 'aclasser', q: '', cle: '' }); };
+    });
+    dessiner();
+  }
+
+  // ------------------------------------------------------------------ OPTIMISER
+  function vOptimiser(m) {
+    const [a, b] = periode();
+    const an = L.analyser(D.ops, a, b);
+    let h = '';
+    if (!D.ops.length) { m.innerHTML = '<div class="vide">Importez d\'abord un relevé bancaire : les pistes d\'économies apparaîtront ici.</div>'; return; }
+    const totalAbos = an.abonnements.reduce((s, x) => s + x.annuel, 0);
+    if (an.hausses.length) {
+      h += `<div class="carte"><h2>📈 Hausses de prix</h2>${an.hausses.map(x => `<div class="cat-ligne"><div class="h"><span>${esc(x.label)}</span><b class="rouge">+${x.pct} %</b></div>
+        <div class="petit">${eur(x.avant)} → ${eur(x.maintenant)} par prélèvement, soit environ ${eur0(x.annuel)} de plus par an. À renégocier ou comparer.</div></div>`).join('')}</div>`;
+    }
+    if (an.doublons.length) {
+      h += `<div class="carte"><h2>⚠️ Doublons possibles</h2>${an.doublons.map(([x, y], i) => `${ligneOp(x)}${ligneOp(y)}<div class="rangee" style="margin-bottom:12px"><button class="btn clair mini" data-pasdoublon="${i}">Ce n'est pas un doublon</button></div>`).join('')}
+        <p class="tres-petit">Si c'est un vrai doublon de la banque ou d'un fournisseur, demandez le remboursement.</p></div>`;
+    }
+    h += `<div class="carte"><h2>🔁 Abonnements et prélèvements réguliers</h2>`;
+    if (an.abonnements.length) {
+      h += `<p class="petit">${an.abonnements.length} dépenses reviennent chaque mois, pour environ <b>${eur0(totalAbos)}</b> sur 12 mois. Vérifiez que chacune sert encore.</p>` +
+        an.abonnements.slice(0, 25).map(x => `<button class="op" data-cle="${esc(x.cle)}"><div class="ic">${cat(x.cat).ico}</div><div class="mil"><div class="lib">${esc(x.cle || x.label)}</div><div class="sous">${esc(cat(x.cat).label)} · ${x.nb} fois</div></div><div class="mt">${eur(x.mensuel)}<small>${eur0(x.annuel)}/an</small></div></button>`).join('');
+    } else h += `<p class="petit">Il faut au moins 3 mois de relevés pour repérer les abonnements.</p>`;
+    h += `</div>`;
+    if (an.postes.length) {
+      h += `<div class="carte"><h2>📊 Postes en hausse sur un an</h2><p class="tres-petit">Même période, un an plus tôt.</p>${an.postes.map(x => `<div class="cat-ligne"><div class="h"><span>${cat(x.cat).ico} ${esc(cat(x.cat).label)}</span><b class="rouge">+${x.pct} %</b></div><div class="petit">${eur0(x.avant)} → ${eur0(x.maintenant)}</div></div>`).join('')}</div>`;
+    }
+    h += `<div class="carte"><h2>📎 Dépenses sans justificatif</h2>`;
+    if (an.sansPiece.length) {
+      h += `<p class="petit"><b>${an.sansPiece.length}</b> dépenses pour <b>${eur0(an.montantSansPiece)}</b>. Sans facture, une dépense peut être refusée en cas de contrôle fiscal : c'est de l'impôt en plus.</p>` +
+        an.sansPiece.slice(0, 8).map(ligneOp).join('') + `<button class="btn clair plein" id="toutesSP">Voir les ${an.sansPiece.length}</button>`;
+    } else h += `<p class="petit vert">Toutes les dépenses ont leur justificatif. 👍</p>`;
+    h += `</div>`;
+    h += `<div class="carte"><h2>🏦 Frais bancaires</h2><p class="petit">${eur(an.frais)} sur la période. ${an.frais > 0 ? 'Comparez avec les offres « pro » d\'autres banques si ce montant vous paraît élevé.' : ''}</p></div>`;
+    if (an.aClasser) h += `<button class="alerte" id="voirAC"><span class="ico">❔</span><span><b>${an.aClasser} opération${an.aClasser > 1 ? 's' : ''} à classer</b><br><span class="petit">Les analyses seront plus justes une fois tout classé.</span></span></button>`;
+    m.innerHTML = h;
+    m.querySelectorAll('[data-op]').forEach(bt => bt.onclick = () => feuilleOp(bt.dataset.op));
+    m.querySelectorAll('[data-cle]').forEach(bt => bt.onclick = () => aller('operations', { cle: bt.dataset.cle, f: 'toutes', q: '' }));
+    m.querySelectorAll('[data-pasdoublon]').forEach(bt => bt.onclick = () => { const [x, y] = an.doublons[+bt.dataset.pasdoublon]; opParId(x.id).okDoublon = true; opParId(y.id).okDoublon = true; enregistrer(); vOptimiser(m); });
+    const ts = $('#toutesSP'); if (ts) ts.onclick = () => aller('operations', { f: 'sanspiece', q: '', cle: '' });
+    const ac = $('#voirAC'); if (ac) ac.onclick = () => aller('operations', { f: 'aclasser', q: '', cle: '' });
+  }
+
+  // ------------------------------------------------------------------ FISCALITÉ
+  let projeter = true;
+  function vFiscalite(m) {
+    const fp = D.reglages.fisc;
+    const p = Object.assign({}, L.PARAMS_DEFAUT, fp);
+    const ops = opsExercice();
+    const t = L.totaux(ops);
+    const remu = -ops.filter(o => o.cat === 'remu').reduce((s, o) => s + o.amount, 0);
+    const cotis = -ops.filter(o => o.cat === 'cotis').reduce((s, o) => s + o.amount, 0);
+    const part = partEcoulee();
+    const base = t.resultat + remu + cotis;
+    const peutProjeter = part > 0.05 && part < 0.97;
+    let P = fp.baseManuelle > 0 ? fp.baseManuelle : (peutProjeter && projeter ? base / part : base);
+    const R = fp.baseManuelle > 0 ? 0 : (peutProjeter && projeter ? remu / part : remu);
+    const sim = L.simuler(P, p, R);
+    let h = `<div class="carte"><h2>Bénéfice à partager</h2>
+      <p class="petit">Résultat de l'exercice <b>avant</b> votre rémunération de gérant et vos cotisations URSSAF/CARMF (la simulation les recalcule).</p>
+      <div class="chiffre large" style="margin:8px 0"><div class="lib">${fp.baseManuelle > 0 ? 'Montant saisi' : (peutProjeter && projeter ? 'Projection sur l\'exercice complet' : libExercice(exercice))}</div><div class="val">${eur0(P)}</div></div>
+      <div class="petit">Résultat comptable ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}</div>
+      ${peutProjeter && !(fp.baseManuelle > 0) ? `<label class="case"><input type="checkbox" id="proj" ${projeter ? 'checked' : ''}><span>Projeter sur 12 mois (${Math.round(part * 100)} % de l'exercice écoulé)</span></label>` : ''}
+      <label class="champ">Ou saisir un autre montant (€)<input id="baseM" inputmode="decimal" placeholder="Laisser vide = calcul automatique" value="${fp.baseManuelle > 0 ? fp.baseManuelle : ''}"></label></div>`;
+    h += `<div class="carte"><details class="hyp"><summary>Hypothèses (à vérifier avec votre expert-comptable)</summary>
+      <div class="deux"><label class="champ">Capital social (€)<input data-p="capital" inputmode="decimal" value="${p.capital || ''}"></label>
+      <label class="champ">Compte courant d'associé (€)<input data-p="cca" inputmode="decimal" value="${p.cca || ''}"></label></div>
+      <div class="deux"><label class="champ">Primes d'émission (€)<input data-p="primes" inputmode="decimal" value="${p.primes || ''}"></label>
+      <label class="champ">Vos parts (%)<input data-p="parts" inputmode="decimal" value="${p.parts}"></label></div>
+      <div class="deux"><label class="champ">Cotisations sociales (% de la rémunération nette)<input data-p="tns" inputmode="decimal" value="${p.tns}"></label>
+      <label class="champ">Tranche d'impôt du foyer<select data-p="tmi">${[0, 11, 30, 41, 45].map(v => `<option value="${v}" ${+p.tmi === v ? 'selected' : ''}>${v} %</option>`).join('')}</select></label></div>
+      <label class="champ">Part du bénéfice versée en dividendes (%)<input data-p="distribue" inputmode="decimal" value="${p.distribue}"></label>
+      <label class="case"><input type="checkbox" data-p="tauxReduit" ${p.tauxReduit ? 'checked' : ''}><span>Taux réduit d'IS de 15 % jusqu'à 42 500 € (chiffre d'affaires &lt; 10 M€, capital libéré et détenu à 75 % au moins par des personnes physiques)</span></label>
+      </details></div>`;
+    if (!sim) {
+      h += `<div class="vide">Pas de bénéfice à répartir pour l'instant : importez vos relevés ou saisissez un montant.</div>`;
+    } else {
+      const s = sim, best = s.meilleur;
+      const carteScen = (titre, x, top) => `<div class="scen ${top ? 'top' : ''}"><div class="t"><span>${titre}</span>${top ? '<span class="badge">LE PLUS FAVORABLE</span>' : ''}</div><table>
+        <tr><td>Rémunération nette du gérant</td><td>${eur0(x.R)}</td></tr>
+        <tr><td>Cotisations sociales</td><td>${eur0(x.cot)}</td></tr>
+        <tr><td>Impôt sur les sociétés</td><td>${eur0(x.is)}</td></tr>
+        <tr><td>Dividendes pour vous</td><td>${eur0(x.divGerant)}</td></tr>
+        <tr><td>Impôts et prélèvements perso</td><td>${eur0(x.irR + x.impDiv)}</td></tr>
+        ${x.garde > 0 ? `<tr><td>Laissé dans la société</td><td>${eur0(x.garde)}</td></tr>` : ''}
+        <tr class="net"><td>Net pour vous</td><td>${eur0(x.net)}</td></tr></table></div>`;
+      h += `<div class="carte"><h2>Comparaison</h2>`;
+      h += carteScen('Répartition conseillée par le calcul', best, true);
+      if (s.actuel && Math.abs(s.actuel.R - best.R) > 1000) {
+        const gain = best.net - s.actuel.net;
+        h += carteScen('Votre répartition actuelle' + (projeter && peutProjeter ? ' (projetée)' : ''), s.actuel, false);
+        if (gain > 100) h += `<p class="petit">Écart estimé : <b class="vert">${eur0(gain)}</b> de plus par an pour vous avec la répartition conseillée.</p>`;
+      }
+      if (Math.abs(s.toutRemuneration.R - best.R) > 1000) h += carteScen('Tout en rémunération', s.toutRemuneration, false);
+      if (best.R > 1000) h += carteScen('Tout en dividendes', s.toutDividendes, false);
+      // courbe : net en poche selon la rémunération
+      const pts = s.courbe, maxN = Math.max(...pts.map(x => x.net)), minN = Math.min(...pts.map(x => x.net));
+      const X = i => 10 + i / (pts.length - 1) * 300, Y = v => 130 - (v - minN) / Math.max(1, maxN - minN) * 110;
+      const ib = pts.findIndex(x => x.R >= best.R - 1);
+      h += `<h3>Net pour vous selon la rémunération choisie</h3><svg class="courbe" viewBox="0 0 320 150">
+        <polyline fill="none" stroke="#2C5282" stroke-width="2.5" points="${pts.map((x, i) => X(i).toFixed(1) + ',' + Y(x.net).toFixed(1)).join(' ')}"/>
+        <circle cx="${X(Math.max(0, ib))}" cy="${Y(best.net)}" r="5" fill="#C9A24A"/>
+        <text x="10" y="146" font-size="10" fill="#6B7280">0 € de rémunération</text><text x="310" y="146" font-size="10" fill="#6B7280" text-anchor="end">tout en rémunération</text></svg>`;
+      h += `</div>`;
+      h += `<div class="carte"><h2>Les règles utilisées</h2><ul class="pistes">
+        <li><b>Impôt sur les sociétés</b> : ${p.tauxReduit ? '15 % jusqu\'à 42 500 € de bénéfice, puis ' : ''}25 %.</li>
+        <li><b>Dividendes</b> : flat tax de 31,4 % (12,8 % d'impôt + 18,6 % de prélèvements sociaux) en 2026.</li>
+        <li><b>Règle des 10 %</b> : comme gérant majoritaire, la part de vos dividendes au-delà de 10 % du capital, des primes et du compte courant subit les cotisations sociales. Votre seuil : <b>${eur0(best.seuil)}</b>${best.seuil ? '' : ' (renseignez le capital et le compte courant dans « Hypothèses »)'}.</li>
+        <li><b>Rémunération</b> : déduite du bénéfice de la société ; imposée chez vous après 10 % d'abattement, à votre tranche (${p.tmi} %).</li></ul></div>`;
+      h += `<div class="carte"><h2>Questions à poser à votre expert-comptable</h2><ul class="pistes">
+        <li>Mon seuil des 10 % (${eur0(best.seuil)}) est-il bien calculé ? Augmenter le compte courant d'associé le relève.</li>
+        <li>Quel taux réel de cotisations URSSAF + CARMF retenir pour mon niveau de revenu ?</li>
+        <li>Ai-je intérêt à garder une partie du bénéfice dans la société plutôt qu'à le distribuer ?</li>
+        <li>Mes contrats de prévoyance et de retraite (Madelin, PER) sont-ils optimisés ?</li></ul></div>`;
+    }
+    h += `<p class="avert">⚠️ Estimation simplifiée, à titre indicatif : elle ne remplace pas l'avis de votre expert-comptable. Les cotisations réelles dépendent de vos revenus et de vos caisses, et l'impôt sur le revenu de toute la situation du foyer.</p>`;
+    m.innerHTML = h;
+    const pr = $('#proj'); if (pr) pr.onchange = () => { projeter = pr.checked; vFiscalite(m); };
+    const bm = $('#baseM'); bm.onchange = () => { const v = L.montant(bm.value); fp.baseManuelle = isNaN(v) ? 0 : Math.abs(v); enregistrer(); vFiscalite(m); };
+    m.querySelectorAll('[data-p]').forEach(el => el.onchange = () => {
+      const k = el.dataset.p;
+      if (el.type === 'checkbox') fp[k] = el.checked;
+      else { const v = L.montant(el.value); fp[k] = isNaN(v) ? 0 : Math.abs(v); }
+      enregistrer();
+      const ouvert = m.querySelector('details').open;
+      vFiscalite(m);
+      m.querySelector('details').open = ouvert;
+    });
+  }
+
+  // ------------------------------------------------------------------ RÉGLAGES
+  function vReglages(m) {
+    const r = D.reglages;
+    const verrouPossible = A ? A.verrouPossible() : false;
+    const liste = exercices();
+    let h = `<div class="carte"><h2>Société</h2>
+      <label class="champ">Nom<input id="rNom" value="${esc(r.societe)}"></label>
+      <label class="champ">Premier mois de l'exercice<select id="rDeb">${NOMS_MOIS.map((n, i) => `<option value="${i + 1}" ${+r.debutExercice === i + 1 ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class="carte"><h2>Pour l'expert-comptable</h2><p class="petit">Un fichier zip avec le tableau de toutes les opérations (lisible dans Excel) et les factures renommées « date_libellé_montant ».</p>
+      <label class="champ">Exercice<select id="rEx">${liste.map(a => `<option value="${a}" ${a === exercice ? 'selected' : ''}>${libExercice(a)}</option>`).join('')}</select></label>
+      <button class="btn or plein" id="rExport">📤 Envoyer le dossier comptable</button></div>
+      <div class="carte"><h2>Sauvegarde</h2><p class="petit">Les données ne sont que sur ce téléphone. Faites une sauvegarde régulièrement (sur Google Drive par exemple) pour ne rien perdre si le téléphone est perdu ou changé.</p>
+      <div class="rangee"><button class="btn" id="rSauver">💾 Sauvegarder</button><button class="btn clair" id="rRestaurer">Restaurer</button></div></div>
+      <div class="carte"><h2>Sécurité</h2>
+      <label class="case"><input type="checkbox" id="rVerrou" ${verrouPossible ? '' : 'disabled'} ${(r.verrou !== false && verrouPossible) ? 'checked' : ''}><span>Demander l'empreinte ou le code du téléphone à l'ouverture${verrouPossible ? '' : ' (aucun verrouillage d\'écran n\'est réglé sur ce téléphone)'}</span></label>
+      <p class="tres-petit">L'appli n'a pas accès à internet : rien n'est envoyé nulle part. La lecture des factures se fait sur le téléphone.</p></div>
+      <div class="carte"><h2>Catégories apprises</h2><p class="petit">${Object.keys(D.regles).length} libellés mémorisés.</p>
+      ${Object.keys(D.regles).length ? '<button class="btn clair mini" id="rOublier">Tout oublier</button>' : ''}</div>
+      <div class="carte"><h2>Tout effacer</h2><button class="btn danger plein" id="rEffacer">Effacer toutes les données</button></div>
+      <p class="tres-petit" style="text-align:center">CMEP Gestion · ${D.ops.length} opérations · ${D.docs.length} documents</p>`;
+    m.innerHTML = h;
+    $('#rNom').onchange = e => { r.societe = e.target.value.trim() || 'Ma société'; enregistrer(); majExercices(); };
+    $('#rDeb').onchange = e => { r.debutExercice = +e.target.value; enregistrer(); exercice = null; vReglages(m); majExercices(); };
+    $('#rExport').onclick = () => {
+      const a = +$('#rEx').value;
+      const [d1, d2] = L.bornes(a, +r.debutExercice || 1);
+      const ops = D.ops.filter(o => o.date >= d1 && o.date <= d2);
+      if (!ops.length) { bulle('Aucune opération sur cet exercice'); return; }
+      const parId = {}; D.docs.forEach(d => { parId[d.id] = d; });
+      const ex = L.csvComptable(ops, parId);
+      const nom = (r.societe || 'societe').replace(/[^A-Za-z0-9]+/g, '-') + '_' + libExercice(a).replace(/[^0-9-]/g, '') + '.zip';
+      if (A) A.exporterComptable(nom, ex.csv, JSON.stringify(ex.fichiers)); else bulle('Disponible sur le téléphone');
+    };
+    $('#rSauver').onclick = () => { if (A) A.sauvegarder('CMEP-sauvegarde-' + auj() + '.zip', JSON.stringify(D)); };
+    $('#rRestaurer').onclick = () => confirmer('Remplacer les données actuelles par celles d\'une sauvegarde ?', () => { if (A) A.restaurer(); }, 'Choisir la sauvegarde');
+    $('#rVerrou').onchange = e => { r.verrou = e.target.checked; if (A) A.verrou(e.target.checked); enregistrer(); };
+    const ou = $('#rOublier'); if (ou) ou.onclick = () => confirmer('Oublier les catégories mémorisées ?', () => { D.regles = {}; enregistrer(); vReglages(m); });
+    $('#rEffacer').onclick = () => confirmer('Effacer <b>toutes</b> les opérations et tous les documents de ce téléphone ? C\'est définitif.', () => {
+      confirmer('Vraiment tout effacer ?', () => {
+        D.docs.forEach(d => { if (A) A.supprimerDocument(d.file); });
+        const soc = r.societe; D = vierge(); D.reglages.societe = soc; enregistrer(); aller('accueil');
+      }, 'Tout effacer', true);
+    }, 'Continuer', true);
+  }
+
+  // ------------------------------------------------------------------ démarrage
+  window.App = {
+    pret() { try { if (A) A.partageEntrant(); } catch (e) { } },
+    retour() {
+      if (!$('#feuille').hidden) { fermer(); return true; }
+      if (vue !== 'accueil') { aller('accueil'); return true; }
+      return false;
+    },
+    annule() { $('#lecture').hidden = true; opPourDoc = null; },
+    lecture(v) { $('#lecture').hidden = !v; },
+    onDocument, onRelu, onReleve,
+    onRestaure(json) {
+      try { const x = JSON.parse(json); if (!x.ops) throw 0; D = x; charger.apres(); enregistrer(); aller('accueil'); bulle('Sauvegarde restaurée'); }
+      catch (e) { bulle('Fichier de sauvegarde illisible'); }
+    },
+  };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; };
+
+  charger();
+  document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));
+  $('#btnReglages').onclick = () => aller('reglages');
+  $('#voile').onclick = fermer;
+  $('#choixExercice').onchange = e => { exercice = +e.target.value; dessiner(); };
+  dessiner();
+  App.pret();
+})();

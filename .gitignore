@@ -15,3 +15,7 @@ cultive/android/.gradle/
 cultive/android/build/
 cultive/android/app/build/
 cultive/android/app/libs/
+cmep/android/local.properties
+cmep/android/.gradle/
+cmep/android/build/
+cmep/android/app/build/

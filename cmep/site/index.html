@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>CMEP Gestion</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="haut">
+  <div class="titre">
+    <div id="nomSociete">Selarl Groupe CMEP</div>
+    <select id="choixExercice" aria-label="Exercice"></select>
+  </div>
+  <button id="btnReglages" class="rond" aria-label="Réglages">⚙️</button>
+</header>
+
+<main id="vue"></main>
+
+<nav id="onglets">
+  <button data-v="accueil" class="actif"><span>📊</span>Accueil</button>
+  <button data-v="operations"><span>💶</span>Opérations</button>
+  <button data-v="documents"><span>🗂️</span>Documents</button>
+  <button data-v="optimiser"><span>💡</span>Optimiser</button>
+  <button data-v="fiscalite"><span>🏛️</span>Fiscalité</button>
+</nav>
+
+<div id="voile" hidden></div>
+<section id="feuille" hidden></section>
+<div id="lecture" hidden><div class="spin"></div><div>Lecture de la facture…</div></div>
+<div id="bulle" hidden></div>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

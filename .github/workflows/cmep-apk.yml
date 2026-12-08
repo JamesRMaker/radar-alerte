@@ -1,0 +1,70 @@
+# Appli « CMEP Gestion » (dossier cmep/) : fabrique l'APK et le publie dans la release « cmep ».
+# Lien de téléchargement direct :
+#   https://github.com/JamesRMaker/radar-alerte/releases/download/cmep/CMEP-Gestion.apk
+name: CMEP Gestion - APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["cmep/**", ".github/workflows/cmep-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cmep-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Tests des calculs (relevés, factures, fiscalité)
+        run: node cmep/test/test.js
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Clé de signature (mêmes secrets que les autres applis)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Secrets KEYSTORE_B64 et KEYSTORE_PASSWORD manquants."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/app.jks"
+          echo "APP_KEYSTORE=$RUNNER_TEMP/app.jks" >> "$GITHUB_ENV"
+
+      - name: Compilation de l'APK
+        working-directory: cmep/android
+        env:
+          APP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/CMEP-Gestion.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CMEP-Gestion
+          path: CMEP-Gestion.apk
+
+      - name: Publication (release « cmep »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete cmep --yes --cleanup-tag 2>/dev/null || true
+          gh release create cmep CMEP-Gestion.apk \
+            --title "CMEP Gestion (version ${{ github.run_number }})" \
+            --notes "Téléchargez CMEP-Gestion.apk ci-dessous et ouvrez-le sur le téléphone." \
+            --latest=false

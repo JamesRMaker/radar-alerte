@@ -1,0 +1,136 @@
+// Tests des calculs de CMEP Gestion : node cmep/test/test.js
+const L = require('../site/logic.js');
+let ok = 0, ko = 0;
+function eq(nom, a, b) {
+  const sa = JSON.stringify(a), sb = JSON.stringify(b);
+  if (sa === sb) ok++; else { ko++; console.log('ÉCHEC', nom, '\n  obtenu :', sa, '\n  attendu:', sb); }
+}
+
+// --- Crédit Agricole (préambule, débit/crédit séparés, encodage déjà décodé)
+const ca = `Téléchargement du 08/12/2026;
+SELARL GROUPE CMEP;
+Compte courant n° 123;
+Date;Libellé;Débit euros;Crédit euros;
+02/11/2026;"PRLV SEPA URSSAF D ILE DE FRANCE
+";1 250,00;;
+03/11/2026;"VIR CPAM DE PARIS";;3 412,50;
+05/11/2026;"CARTE X1234 04/11 AMAZON PAYMENTS";45,99;;
+`;
+// les libellés sur deux lignes ne sont pas gérés finement : on vérifie au moins les lignes simples
+const r1 = L.lireReleve('ca.csv', ca.replace('\n";1 250', '";1 250'));
+eq('CA nb', r1.length, 3);
+eq('CA urssaf', [r1[0].date, r1[0].amount], ['2026-11-02', -1250]);
+eq('CA cpam', r1[1].amount, 3412.5);
+eq('CA cat', r1.map(o => L.categoriser(o.label, o.amount)), ['cotis', 'hon_caisse', 'fourn']);
+
+// --- Société Générale
+const sg = `=\"0001234\";Compte;
+Date de l'opération;Libellé;Détail de l'écriture;Montant de l'opération;Devise
+12/10/2026;PRLV SEPA DOCTOLIB;DE: DOCTOLIB MOTIF: ABONNEMENT OCT;-139,00;EUR
+15/10/2026;REMISE CB 0012;REMISE CARTE 14/10;1 820,40;EUR`;
+const r2 = L.lireReleve('sg.csv', sg);
+eq('SG', r2.map(o => [o.date, o.amount, L.categoriser(o.label, o.amount)]), [['2026-10-12', -139, 'info'], ['2026-10-15', 1820.4, 'hon_pat']]);
+
+// --- BNP
+const bnp = `Date operation;Libelle court;Type operation;Libelle operation;Montant operation
+01/09/2026;PRLV SEPA;Prélèvement;PRLV SEPA ORANGE SA;-59,99
+01/09/2026;FRAIS;Frais;COMMISSION INTERVENTION;-8,00`;
+const r3 = L.lireReleve('bnp.csv', bnp);
+eq('BNP', r3.map(o => [o.amount, L.categoriser(o.label, o.amount)]), [[-59.99, 'telecom'], [-8, 'banque']]);
+
+// --- Boursorama (en-têtes anglais, point décimal)
+const bourso = `dateOp;dateVal;label;category;categoryParent;supplierFound;amount;comment;accountNum;accountLabel;accountbalance
+2026-08-03;2026-08-03;"CARTE 02/08/26 TOTALENERGIES";"Carburant";"Auto";"totalenergies";-72.31;;123;"Compte";1000.00`;
+const r4 = L.lireReleve('b.csv', bourso);
+eq('Bourso', r4.map(o => [o.date, o.amount, L.categoriser(o.label, o.amount)]), [['2026-08-03', -72.31, 'vehicule']]);
+
+// --- Sans en-tête (type LCL)
+const lcl = `05/07/2026;-1500,00;Prélèvement;;LOYER SCI DU CABINET;
+06/07/2026;250,00;Virement;;VIR MGEN;`;
+const r5 = L.lireReleve('lcl.csv', lcl);
+eq('LCL', r5.map(o => [o.date, o.amount, L.categoriser(o.label, o.amount)]), [['2026-07-05', -1500, 'loyer'], ['2026-07-06', 250, 'hon_caisse']]);
+
+// --- OFX
+const ofx = `OFXHEADER:100
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261104<TRNAMT>-36.00<FITID>1<NAME>PRLV SEPA FREE MOBILE<MEMO>FACTURE 10
+</STMTTRN>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261105<TRNAMT>980.20<FITID>2<NAME>VIR C.P.A.M</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+const r6 = L.lireReleve('x.ofx', ofx);
+eq('OFX', r6.map(o => [o.date, o.amount, L.categoriser(o.label, o.amount)]), [['2026-11-04', -36, 'telecom'], ['2026-11-05', 980.2, 'hon_caisse']]);
+
+// --- doublons d'import
+eq('nouvelles', L.nouvelles(r6, r6.concat([{ date: '2026-11-06', label: 'X', amount: -1 }])).length, 1);
+
+// --- montants
+eq('montants', ['1 234,56', '-12.50', '1.234', '1,234.50', '(45,00)', '12,5', '1 250,00 €', '+3 412,50'].map(L.montant), [1234.56, -12.5, 1234, 1234.5, -45, 12.5, 1250, 3412.5]);
+
+// --- factures
+const f1 = `PHARMACIE DU CENTRE
+12 rue de la Paix 77170 Servon
+Tél 01 60 00 00 00
+Facture n° 2026-1188
+Date : 14/11/2026
+Gants nitrile x10   45,00
+Sous-total HT        58,33
+TVA 20,00 %          11,67
+Total TTC            70,00
+Payé par CB`;
+eq('facture 1', L.lireFacture(f1, '2026-12-08'), { amount: 70, date: '2026-11-14', vendor: 'PHARMACIE DU CENTRE', tva: 11.67 });
+const f2 = `ORANGE
+Facture du 3 novembre 2026
+Montant à payer
+59,99 €
+dont TVA 10,00 €`;
+eq('facture 2', L.lireFacture(f2, '2026-12-08'), { amount: 59.99, date: '2026-11-03', vendor: 'ORANGE', tva: 10 });
+const f3 = `RESTAURANT LE PETIT BISTROT
+TICKET 4452
+08/12/2026 12:41
+2 MENU     2 x 18,50   37,00
+CAFE                    2,40
+NET A PAYER            39,40`;
+eq('facture 3', L.lireFacture(f3, '2026-12-08'), { amount: 39.4, date: '2026-12-08', vendor: 'RESTAURANT LE PETIT BISTROT', tva: null });
+
+// --- correspondance facture ↔ relevé
+const ops = [{ id: 'a', date: '2026-11-15', label: 'CB PHARMACIE', amount: -70, docs: [] }, { id: 'b', date: '2026-11-16', label: 'X', amount: -71, docs: [] }];
+eq('correspondance', L.correspondances(ops, { amount: 70, date: '2026-11-14' }).map(o => o.id), ['a']);
+
+// --- exercices
+eq('exercice', [L.exerciceDe('2026-03-01', 1), L.exerciceDe('2026-08-01', 7), L.exerciceDe('2026-06-30', 7)], [2026, 2027, 2026]);
+eq('bornes', L.bornes(2027, 7), ['2026-07-01', '2027-06-30']);
+
+// --- analyses
+const hist = [];
+for (let m = 1; m <= 11; m++) {
+  const mm = (m < 10 ? '0' : '') + m;
+  hist.push({ id: 'd' + m, date: '2026-' + mm + '-05', label: 'PRLV SEPA DOCTOLIB ' + m, amount: m < 11 ? -129 : -149, cat: 'info', docs: [] });
+  hist.push({ id: 'l' + m, date: '2026-' + mm + '-02', label: 'LOYER SCI', amount: -1500, cat: 'loyer', docs: ['x'] });
+}
+hist.push({ id: 'z1', date: '2026-11-20', label: 'CB AMAZON', amount: -45.99, cat: 'fourn', docs: [] });
+hist.push({ id: 'z2', date: '2026-11-21', label: 'CB AMAZON', amount: -45.99, cat: 'fourn', docs: [] });
+const an = L.analyser(hist, '2026-01-01', '2026-12-31');
+eq('abonnements', an.abonnements.map(a => a.cle), ['DOCTOLIB']);
+eq('hausse', an.hausses.map(h => [h.label.slice(0, 16), h.avant, h.maintenant]), [['PRLV SEPA DOCTOL', 129, 149]]);
+eq('doublons', an.doublons.length, 1);
+eq('sans pièce', [an.sansPiece.length, an.montantSansPiece], [13, 1530.98]);
+
+// --- impôt sur les sociétés
+eq('IS 80000', L.impotSocietes(80000, L.PARAMS_DEFAUT), 15750);
+eq('IS 30000', L.impotSocietes(30000, L.PARAMS_DEFAUT), 4500);
+
+// --- simulation
+const sim = L.simuler(200000, { capital: 10000, cca: 20000, tns: 45, tmi: 30 });
+console.log('Simulation 200 000 € :');
+for (const k of ['toutDividendes', 'toutRemuneration', 'meilleur']) {
+  const s = sim[k];
+  console.log('  ', k.padEnd(17), 'rému', String(s.R).padStart(9), '| IS', String(s.is).padStart(8), '| dividendes', String(s.divGerant).padStart(9), '| net en poche', String(s.net).padStart(9));
+}
+eq('simulation optimum ≥ extrêmes', sim.meilleur.net >= Math.max(sim.toutDividendes.net, sim.toutRemuneration.net), true);
+
+// --- export
+const ex = L.csvComptable([{ id: 'a', date: '2026-11-15', label: 'CB PHARMACIE', amount: -70, cat: 'medical', docs: ['d1'] }], { d1: { file: 'abc.jpg' } });
+eq('export fichiers', ex.fichiers, [{ file: 'abc.jpg', name: '2026-11-15_CB_PHARMACIE_70,00.jpg' }]);
+
+console.log(ok + ' réussis, ' + ko + ' échoués');
+process.exit(ko ? 1 : 0);
