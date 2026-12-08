@@ -48,6 +48,8 @@ android {
 }
 
 dependencies {
+    // Aligne les versions de Kotlin tirées par les bibliothèques (sinon classes en double)
+    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
     // Lecture du texte des factures, directement sur le téléphone (rien n'est envoyé sur internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Partage des fichiers (photo, export) avec les autres applis
