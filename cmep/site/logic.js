@@ -47,6 +47,7 @@
   // Mots repérés dans les libellés bancaires et les factures
   // Règles propres à la Selarl Groupe CMEP : vérifiées avant toutes les autres
   const REGLES_SOCIETE_REC = [
+    ['hon_caisse', ['PAYMED', 'FSE']],
     ['redevance_mea', ['MEDICALE ESTHETIC', 'MEDICAL ESTHETIC', 'MEDICALE ESTHETIQUE', 'ESTHETIC']],
     ['hellodoc_rec', ['HELLODOC', 'MEBROUK']],
     ['formation_rec', ['FORMATION', 'FORMATIONS', 'ANDPC', 'DPC', 'FIF PL', 'FIFPL', 'FAF PM', 'OGDPC']],
@@ -54,6 +55,18 @@
   const REGLES_SOCIETE_DEP = [
     ['mutuelle', ['MUTUELLE', 'MUTUALITE', 'MUTUELLES', 'HARMONIE', 'MGEN', 'MNH', 'ALAN', 'MALAKOFF HUMANIS', 'AG2R', 'SWISSLIFE SANTE', 'SWISS LIFE SANTE', 'COMPLEMENTAIRE SANTE', 'APRIL SANTE']],
   ];
+  /**
+   * Lignes qui sont toujours des recettes, quel que soit le sens lu sur le relevé :
+   * les virements des FSE (feuilles de soins électroniques) passés par Paymed, et les virements « SELARL ».
+   */
+  function recetteForcee(libelle) {
+    const L = mots(libelle);
+    if (/ (PRLV|PRELEVEMENT|PRELEV|COMMISSION|FRAIS|ABONNEMENT|COTISATION|COTIS|FACTURE|CB|CARTE) /.test(L)) return false;
+    if (/ (REMUNERATION|GERANT|GERANCE|DIVIDENDE|DIVIDENDES|SALAIRE|PAIE|APPORT|REMBOURSEMENT) /.test(L)) return false;
+    if (/ PAYMED | FSE /.test(L)) return true;
+    return / (VIR|VIREMENT|VIRT) /.test(L) && / SELARL /.test(L);
+  }
+
   /** Catégorie donnée par les règles de la société seulement (sert aussi à reclasser l'existant). */
   function categorieSociete(libelle, montant) {
     const L = mots(libelle);
@@ -753,7 +766,7 @@
   }
 
   const API = {
-    CATS, CAT, cle, categoriser, categorieSociete, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, recetteForcee, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };

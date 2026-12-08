@@ -30,6 +30,7 @@
     // plus d'opérations « à classer » : une sortie est une dépense, une entrée une recette
     D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; });
     reclasserSociete();
+    migrationSens();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -41,6 +42,28 @@
       if (c && c !== o.cat) { o.cat = c; n++; }
     });
     D.version = 2;
+  }
+  function corrigerSens() {
+    D.sens = D.sens || {};
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel || o.sensManuel) return;
+      const voulu = sensAppris(o.label) || (L.recetteForcee(o.label) ? 'rec' : null);
+      if (voulu === 'rec' && o.amount < 0 || voulu === 'dep' && o.amount > 0) {
+        o.amount = -o.amount;
+        o.cat = L.categoriser(o.label, o.amount, D.regles);
+        n++;
+      }
+    });
+    return n;
+  }
+  function sensAppris(libelle) { const k = L.cle(libelle); return k && D.sens && D.sens[k] || null; }
+  function migrationSens() {
+    if ((D.version || 1) >= 3) return;
+    const n = corrigerSens();
+    D.version = 3;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' virement' + (n > 1 ? 's' : '') + ' (FSE / Paymed / SELARL) remis en recettes', 5000), 900);
     if (n) { enregistrer(); setTimeout(() => bulle(n + ' opération' + (n > 1 ? 's' : '') + ' reclassée' + (n > 1 ? 's' : '') + ' dans les nouvelles catégories', 4500), 600); }
   }
   let minuteur = null;
@@ -262,10 +285,12 @@
     const o = nouveau ? { id: uid(), date: auj(), label: '', amount: 0, cat: 'divers_dep', docs: [], note: '', src: 'manuel' } : JSON.parse(JSON.stringify(opParId(id)));
     if (opts) Object.assign(o, opts);
     let sens = o.amount > 0 ? 'rec' : 'dep';
+    const sensAvant = sens;
     const catAvant = o.cat;
     const docs = (o.docs || []).map(docParId).filter(Boolean);
     const h = entete(nouveau ? 'Nouvelle opération' : 'Opération') + `
       <div class="bascule"><button data-s="dep" class="${sens === 'dep' ? 'actif' : ''}">Dépense</button><button data-s="rec" class="${sens === 'rec' ? 'actif' : ''}">Recette</button></div>
+      <div id="sensSim"></div>
       <div class="deux"><label class="champ">Date<input type="date" id="fDate" value="${o.date}"></label>
       <label class="champ">Montant (€)<input id="fMt" inputmode="decimal" value="${o.amount ? Math.abs(o.amount).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></label></div>
       <label class="champ">Libellé<input id="fLib" value="${esc(o.label)}" placeholder="Ex. : Pharmacie du centre – gants"></label>
@@ -283,12 +308,15 @@
         // la catégorie suit le sens (dépense / recette)
         const sel = f.querySelector('#fCat'), c = L.CAT[sel.value];
         if (c && c.type !== 'auto' && c.type !== sens) sel.value = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
+        const k = L.cle(f.querySelector('#fLib').value);
+        const n = k ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && (sens === 'rec' ? x.amount < 0 : x.amount > 0)).length : 0;
+        f.querySelector('#sensSim').innerHTML = (!nouveau && sens !== sensAvant && k) ? `<label class="case"><input type="checkbox" id="fSens" checked><span>Se souvenir : « ${esc(k)} » est toujours une ${sens === 'rec' ? 'recette' : 'dépense'}${n ? (n > 1 ? ` (et corriger les ${n} autres opérations semblables)` : ` (et corriger l'autre opération semblable)`) : ''}</span></label>` : '';
       });
       const majSim = () => {
         const c = f.querySelector('#fCat').value;
         const k = L.cle(f.querySelector('#fLib').value);
         const n = k ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && x.cat !== c).length : 0;
-        f.querySelector('#similaires').innerHTML = (c !== catAvant && k) ? `<label class="case"><input type="checkbox" id="fApprendre" checked><span>Se souvenir : classer « ${esc(k)} » dans cette catégorie${n ? ` (et corriger les ${n} autres opérations semblables)` : ''}</span></label>` : '';
+        f.querySelector('#similaires').innerHTML = (c !== catAvant && k) ? `<label class="case"><input type="checkbox" id="fApprendre" checked><span>Se souvenir : classer « ${esc(k)} » dans cette catégorie${n ? (n > 1 ? ` (et corriger les ${n} autres opérations semblables)` : ` (et corriger l'autre opération semblable)`) : ''}</span></label>` : '';
       };
       f.querySelector('#fCat').onchange = majSim;
       f.querySelector('#fLib').oninput = () => {
@@ -306,6 +334,17 @@
         lire();
         if (!o.amount) { bulle('Indiquez un montant'); return false; }
         if (o.cat !== catAvant) o.manuel = true;   // choix de l'utilisateur : jamais reclassé automatiquement
+        if (sens !== sensAvant) o.sensManuel = true;
+        const fs = f.querySelector('#fSens');
+        if (fs && fs.checked) {
+          const k = L.cle(o.label);
+          D.sens = D.sens || {};
+          D.sens[k] = sens;
+          D.ops.forEach(x => {
+            if (x.id === o.id || L.cle(x.label) !== k) return;
+            if (sens === 'rec' ? x.amount < 0 : x.amount > 0) { x.amount = -x.amount; x.cat = L.categoriser(x.label, x.amount, D.regles); x.sensManuel = true; }
+          });
+        }
         const i = D.ops.findIndex(x => x.id === o.id);
         if (i >= 0) D.ops[i] = o; else D.ops.push(o);
         const ap = f.querySelector('#fApprendre');
@@ -643,6 +682,8 @@
     const nv = L.nouvelles(D.ops, lues);
     let auto = 0;
     nv.forEach(o => {
+      const voulu = sensAppris(o.label) || (L.recetteForcee(o.label) ? 'rec' : null);
+      if (voulu === 'rec' && o.amount < 0 || voulu === 'dep' && o.amount > 0) o.amount = -o.amount;
       o.id = uid(); o.docs = []; o.note = ''; o.src = 'releve';
       o.cat = L.categoriser(o.label, o.amount, D.regles);
       if (o.cat !== 'divers_dep' && o.cat !== 'autre_rec') auto++;
@@ -862,7 +903,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); migrationSens(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));

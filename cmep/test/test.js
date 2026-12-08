@@ -185,5 +185,7 @@ eq('catégories société', [
   L.categoriser('PRLV SEPA MACSF RCP', -300),
   L.categoriser('VIR MGEN TIERS PAYANT', 250),
 ], ['redevance_mea', 'hellodoc_rec', 'formation_rec', 'mutuelle', 'assur', 'hon_caisse']);
+eq('recettes FSE / Paymed / SELARL', ['VIR SEPA PAYMED FSE LOT 1245', 'VIR SELARL GROUPE CMEP', 'VIREMENT SELARL PAYMED', 'PRLV SEPA PAYMED ABONNEMENT', 'VIR REMUNERATION GERANT SELARL', 'CB AMAZON'].map(L.recetteForcee), [true, true, true, false, false, false]);
+eq('catégorie Paymed', L.categoriser('VIR SEPA PAYMED FSE', 1500), 'hon_caisse');
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);
