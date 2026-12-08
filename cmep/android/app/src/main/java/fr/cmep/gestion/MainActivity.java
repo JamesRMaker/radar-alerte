@@ -209,19 +209,39 @@ public class MainActivity extends Activity {
                     importerDocument(uri);
                 }
                 break;
-            case REQ_RELEVE:
-                if (uri != null) {
-                    new Thread(() -> {
+            case REQ_RELEVE: {
+                java.util.List<Uri> uris = new java.util.ArrayList<>();
+                if (data != null && data.getClipData() != null) {
+                    ClipData c = data.getClipData();
+                    for (int i = 0; i < c.getItemCount(); i++) uris.add(c.getItemAt(i).getUri());
+                } else if (uri != null) uris.add(uri);
+                if (uris.isEmpty()) break;
+                js("App.lecture && App.lecture(true, 'Lecture du relevé…')");
+                new Thread(() -> {
+                    JSONArray liste = new JSONArray();
+                    for (Uri u : uris) {
+                        String nom = store.nomDe(u);
                         try {
-                            String nom = store.nomDe(uri);
-                            String texte = store.lireTexte(uri);
-                            js("App.onReleve(" + JSONObject.quote(nom) + "," + JSONObject.quote(texte) + ")");
-                        } catch (Exception e) {
-                            message("Impossible de lire ce fichier : " + e.getMessage());
+                            JSONObject o = new JSONObject();
+                            o.put("nom", nom);
+                            File f = store.copierCache(u);
+                            if (Store.estPdf(f)) o.put("pdf", PdfMots.extraire(this, f));
+                            else o.put("texte", store.lireTexte(Uri.fromFile(f)));
+                            f.delete();
+                            liste.put(o);
+                        } catch (Throwable e) {
+                            try {
+                                JSONObject o = new JSONObject();
+                                o.put("nom", nom);
+                                o.put("erreur", String.valueOf(e.getMessage()));
+                                liste.put(o);
+                            } catch (Exception ignored) { }
                         }
-                    }).start();
-                }
+                    }
+                    js("App.onReleves(" + liste + ")");
+                }).start();
                 break;
+            }
             case REQ_SAUVER:
                 if (uri != null && sauvegardeEnAttente != null) {
                     String json = sauvegardeEnAttente;
@@ -361,6 +381,7 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);   // plusieurs relevés PDF d'un coup
                 enAttenteResultat = true;
                 startActivityForResult(i, REQ_RELEVE);
             });

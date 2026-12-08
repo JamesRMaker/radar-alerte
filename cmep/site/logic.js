@@ -279,6 +279,130 @@
     return lireCSV(texte);
   }
 
+  // ------------------------------------------------------------------ relevés en PDF
+  // Le téléphone extrait les mots du PDF avec leur position : { p: page, x, x2: début et fin, y: hauteur, t: texte }.
+  const RE_DATE_COURTE = /^(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?$/;
+  const RE_MONTANT_PDF = /^[+\-]?\d{1,3}(?:[ .]\d{3})*,\d{2}[+\-]?$|^[+\-]?\d+,\d{2}[+\-]?$/;
+  const RE_FIN_TABLEAU = /^(TOTAL|SOUS[- ]?TOTAL|SOLDE|NOUVEAU SOLDE|ANCIEN SOLDE|REPORT|MONTANT TOTAL|TOTAUX)/;
+
+  function lignesPDF(mots) {
+    const tri = mots.filter(m => m && String(m.t).trim()).slice().sort((a, b) => a.p - b.p || a.y - b.y || a.x - b.x);
+    const lignes = [];
+    let cur = null;
+    tri.forEach(m => {
+      if (!cur || m.p !== cur.p || Math.abs(m.y - cur.y) > 2.5) {
+        cur = { p: m.p, y: m.y, mots: [] };
+        lignes.push(cur);
+      }
+      cur.mots.push(m);
+    });
+    // dans chaque ligne : ordre de gauche à droite, et « 1 » + « 250,00 » recollés en « 1 250,00 »
+    lignes.forEach(l => {
+      l.mots.sort((a, b) => a.x - b.x);
+      const out = [];
+      l.mots.forEach(m => {
+        const prev = out[out.length - 1];
+        const t = String(m.t).trim();
+        if (prev && /^[+\-]?\d{1,3}(?: \d{3})*$/.test(prev.t) && /^\d{3}(,\d{2}[+\-]?)?$/.test(t) && m.x - prev.x2 < 8) {
+          prev.t += ' ' + t; prev.x2 = m.x2;
+        } else out.push({ t, x: m.x, x2: m.x2 });
+      });
+      l.mots = out;
+      l.texte = out.map(m => m.t).join(' ');
+    });
+    return lignes;
+  }
+
+  /** Lit les opérations d'un relevé PDF (colonnes Débit / Crédit, ou montants signés). */
+  function lireRelevePDF(mots, aujourdhui) {
+    const lignes = lignesPDF(mots || []);
+    if (!lignes.length) return [];
+    const max = aujourdhui || new Date().toISOString().slice(0, 10);
+    // Année : la plus grande date complète du relevé (fin de période)
+    let fin = null;
+    lignes.forEach(l => l.mots.forEach(m => {
+      const r = m.t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})$/);
+      if (r) { const d = iso(+r[3], +r[2], +r[1]); if (d && d <= max && (!fin || d > fin)) fin = d; }
+    }));
+    if (!fin) {
+      const t = lignes.map(l => sansAccents(l.texte).toLowerCase()).join(' ');
+      const r = t.match(/\b(\d{1,2})(?:er)?\s+(janv\w*|fevr\w*|mars|avr\w*|mai|juin|juil\w*|aout|sept\w*|oct\w*|nov\w*|dec\w*)\.?\s+(20\d{2})\b/g);
+      (r || []).forEach(x => { const d = dateTexte(x); if (d && d <= max && (!fin || d > fin)) fin = d; });
+    }
+    const anneeFin = fin ? +fin.slice(0, 4) : +max.slice(0, 4);
+    const dateOp = (j, m, a) => {
+      if (a) return iso(+a, +m, +j);
+      let d = iso(anneeFin, +m, +j);
+      const limite = fin || max;
+      if (d && Date.parse(d) > Date.parse(limite) + 6 * 864e5) d = iso(anneeFin - 1, +m, +j);
+      return d;
+    };
+
+    // Colonnes (repérées sur les lignes d'en-tête, qui peuvent se répéter à chaque page)
+    let colonnes = null;
+    const colonnesDe = l => {
+      const c = [];
+      l.mots.forEach(m => {
+        const t = sansAccents(m.t).toLowerCase().replace(/[^a-z]/g, '');
+        const centre = (m.x + m.x2) / 2;
+        if (/^debits?$/.test(t)) c.push({ type: 'debit', centre });
+        else if (/^credits?$/.test(t)) c.push({ type: 'credit', centre });
+        else if (/^soldes?$/.test(t)) c.push({ type: 'solde', centre });
+        else if (/^montants?$/.test(t)) c.push({ type: 'montant', centre });
+      });
+      return c.some(x => x.type === 'debit' || x.type === 'credit' || x.type === 'montant') ? c : null;
+    };
+    const signeExplicite = lignes.some(l => l.mots.some(m => RE_MONTANT_PDF.test(m.t) && /^-|-$/.test(m.t)));
+
+    const ops = [];
+    let derniere = null;
+    lignes.forEach((l, i) => {
+      const c = colonnesDe(l);
+      if (c && /date/i.test(sansAccents(l.texte))) { colonnes = c; derniere = null; return; }
+      const premier = l.mots[0];
+      const rd = premier && premier.t.match(RE_DATE_COURTE);
+      const montants = l.mots.filter(m => RE_MONTANT_PDF.test(m.t));
+      const U = sansAccents(l.texte).toUpperCase();
+      if (!rd || !montants.length) {
+        // suite du libellé sur la ligne suivante
+        if (derniere && !rd && !montants.length && !RE_FIN_TABLEAU.test(U) && l.p === derniere.p && l.y - derniere.y < 26 && derniere.suites < 2 && premier.x > derniere.x0 - 2) {
+          derniere.op.label = propre(derniere.op.label + ' ' + l.texte);
+          derniere.suites++; derniere.y = l.y;
+        } else if (rd || montants.length || RE_FIN_TABLEAU.test(U)) derniere = null;
+        return;
+      }
+      if (RE_FIN_TABLEAU.test(U.replace(/^[\d\/.\- ]+/, ''))) { derniere = null; return; }
+      const d = dateOp(rd[1], rd[2], rd[3]);
+      if (!d) return;
+      // montant de l'opération : on écarte la colonne « solde »
+      let choix = null, sens = 0;
+      for (const m of montants.slice().reverse()) {
+        const centre = (m.x + m.x2) / 2;
+        let type = null;
+        if (colonnes) {
+          type = colonnes.slice().sort((a, b) => Math.abs(a.centre - centre) - Math.abs(b.centre - centre))[0].type;
+        }
+        if (type === 'solde') continue;
+        choix = m;
+        if (type === 'debit') sens = -1;
+        else if (type === 'credit') sens = 1;
+        break;
+      }
+      if (!choix) return;
+      let v = montant(choix.t);
+      if (isNaN(v) || v === 0) return;
+      if (sens) v = Math.abs(v) * sens;
+      else if (!/^-|-$/.test(choix.t) && !/^\+/.test(choix.t) && !signeExplicite) v = -Math.abs(v);
+      // libellé : les mots entre les dates et les montants
+      const lib = l.mots.filter(m => !RE_MONTANT_PDF.test(m.t) && !RE_DATE_COURTE.test(m.t) && m.t !== '€' && m.t !== 'EUR' && !/^[.,]+$/.test(m.t)).map(m => m.t).join(' ');
+      const op = { date: d, label: propre(lib || 'Opération'), amount: r2(v) };
+      ops.push(op);
+      const x0 = (l.mots.find(m => !RE_DATE_COURTE.test(m.t)) || premier).x;
+      derniere = { op, p: l.p, y: l.y, x0, suites: 0 };
+    });
+    return ops;
+  }
+
   function signature(o) { return o.date + '|' + o.amount.toFixed(2) + '|' + cle(o.label); }
 
   /** Garde seulement les opérations nouvelles (une même opération importée deux fois est ignorée). */
@@ -595,7 +719,7 @@
   }
 
   const API = {
-    CATS, CAT, cle, categoriser, montant, date, lireReleve, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2,
   };

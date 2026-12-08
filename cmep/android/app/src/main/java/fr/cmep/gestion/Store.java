@@ -110,6 +110,25 @@ class Store {
         return f;
     }
 
+    File copierCache(Uri u) throws Exception {
+        File f = new File(ctx.getCacheDir(), "releve-" + UUID.randomUUID());
+        try (InputStream in = ctx.getContentResolver().openInputStream(u);
+             OutputStream o = new FileOutputStream(f)) {
+            copier(in, o);
+        }
+        return f;
+    }
+
+    static boolean estPdf(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[1024];
+            int n = in.read(b);
+            return n > 4 && new String(b, 0, n, StandardCharsets.ISO_8859_1).contains("%PDF");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Relevé bancaire : on essaie l'UTF-8, sinon l'encodage Windows des vieux exports. */
     String lireTexte(Uri u) throws Exception {
         byte[] b;

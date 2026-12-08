@@ -60,6 +60,48 @@ const ofx = `OFXHEADER:100
 const r6 = L.lireReleve('x.ofx', ofx);
 eq('OFX', r6.map(o => [o.date, o.amount, L.categoriser(o.label, o.amount)]), [['2026-11-04', -36, 'telecom'], ['2026-11-05', 980.2, 'hon_caisse']]);
 
+
+// --- relevé PDF (mots avec positions, comme le téléphone les extrait)
+function motsPDF(lignes) {
+  const out = [];
+  lignes.forEach(([p, y, cellules]) => cellules.forEach(([x, t]) => {
+    t.split(' ').forEach((w, i, a) => { const x0 = x + a.slice(0, i).join(' ').length * 5 + (i ? 5 : 0); out.push({ p, y, x: x0, x2: x0 + w.length * 5, t: w }); });
+  }));
+  return out;
+}
+// Colonnes : Date 40, Valeur 90, Libellé 140, Débit ~420, Crédit ~500
+const pdf1 = motsPDF([
+  [1, 60, [[40, 'Relevé de compte du 01/11/2026 au 30/11/2026']]],
+  [1, 100, [[40, 'Date'], [90, 'Valeur'], [140, 'Nature des opérations'], [420, 'Débit'], [500, 'Crédit']]],
+  [1, 115, [[140, 'SOLDE PRECEDENT AU 31/10/2026'], [490, '12 450,32']]],
+  [1, 130, [[40, '02/11'], [90, '02/11'], [140, 'PRLV SEPA URSSAF ILE DE FRANCE'], [405, '1 250,00']]],
+  [1, 142, [[140, 'REF: 123456 ECH 02/11']]],
+  [1, 157, [[40, '03/11'], [90, '03/11'], [140, 'VIR CPAM DE PARIS'], [488, '3 412,50']]],
+  [1, 172, [[40, '05/11'], [90, '05/11'], [140, 'CARTE X1234 AMAZON'], [418, '45,99']]],
+  [1, 190, [[140, 'TOTAL DES OPERATIONS'], [405, '1 295,99'], [488, '3 412,50']]],
+  [2, 100, [[40, 'Date'], [90, 'Valeur'], [140, 'Nature des opérations'], [420, 'Débit'], [500, 'Crédit']]],
+  [2, 130, [[40, '28/11'], [90, '28/11'], [140, 'COMMISSION INTERVENTION'], [418, '8,00']]],
+  [2, 150, [[140, 'NOUVEAU SOLDE AU 30/11/2026'], [488, '14 558,83']]],
+]);
+eq('PDF colonnes', L.lireRelevePDF(pdf1, '2026-12-08').map(o => [o.date, o.amount, L.categoriser(o.label, o.amount)]),
+  [['2026-11-02', -1250, 'cotis'], ['2026-11-03', 3412.5, 'hon_caisse'], ['2026-11-05', -45.99, 'fourn'], ['2026-11-28', -8, 'banque']]);
+eq('PDF libellé sur 2 lignes', L.lireRelevePDF(pdf1, '2026-12-08')[0].label, 'PRLV SEPA URSSAF ILE DE FRANCE REF: 123456 ECH 02/11');
+// Relevé de décembre-janvier : 28/12 appartient à l'année précédente
+const pdf2 = motsPDF([
+  [1, 50, [[40, 'Période du 15/12/2026 au 14/01/2027']]],
+  [1, 100, [[40, 'Date'], [140, 'Libellé'], [420, 'Débit'], [500, 'Crédit'], [580, 'Solde']]],
+  [1, 130, [[40, '28/12'], [140, 'PRLV SEPA ORANGE'], [418, '59,99'], [570, '1 000,00']]],
+  [1, 145, [[40, '05/01'], [140, 'REMISE CB'], [490, '820,00'], [570, '1 820,00']]],
+]);
+eq('PDF changement d\'année + colonne solde', L.lireRelevePDF(pdf2, '2027-01-20').map(o => [o.date, o.amount]), [['2026-12-28', -59.99], ['2027-01-05', 820]]);
+// Montants signés sans colonnes débit/crédit
+const pdf3 = motsPDF([
+  [1, 100, [[40, 'Date opération'], [140, 'Libellé'], [450, 'Montant']]],
+  [1, 130, [[40, '03/10/2026'], [140, 'CB TOTALENERGIES'], [450, '-72,31']]],
+  [1, 145, [[40, '04/10/2026'], [140, 'VIR MGEN'], [450, '250,00']]],
+]);
+eq('PDF montants signés', L.lireRelevePDF(pdf3, '2026-12-08').map(o => [o.date, o.amount]), [['2026-10-03', -72.31], ['2026-10-04', 250]]);
+
 // --- doublons d'import
 eq('nouvelles', L.nouvelles(r6, r6.concat([{ date: '2026-11-06', label: 'X', amount: -1 }])).length, 1);
 

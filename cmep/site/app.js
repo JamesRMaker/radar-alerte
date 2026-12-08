@@ -135,7 +135,7 @@
     if (part > 0.05 && part < 0.97 && ops.length) h += `<p class="petit">Au rythme actuel, l'exercice finirait autour de <b>${eur0(t.resultat / part)}</b> de résultat.</p>`;
     h += `</div>`;
     if (!D.ops.length) {
-      h += `<div class="carte"><h2>Pour commencer</h2><p class="petit">1. Exportez le relevé du compte pro depuis l'appli ou le site de votre banque (format CSV, OFX ou QIF), puis touchez « Importer un relevé ».<br><br>2. Photographiez vos factures au fil de l'eau : l'appli lit le montant et la date, et les rattache toute seule à la bonne ligne du relevé.<br><br>Tout reste sur ce téléphone : l'appli n'a pas accès à internet.</p></div>`;
+      h += `<div class="carte"><h2>Pour commencer</h2><p class="petit">1. Téléchargez les relevés du compte pro depuis l'appli ou le site de votre banque (PDF, ou CSV si possible), puis touchez « Importer un relevé ». Vous pouvez en choisir plusieurs d'un coup.<br><br>2. Photographiez vos factures au fil de l'eau : l'appli lit le montant et la date, et les rattache toute seule à la bonne ligne du relevé.<br><br>Tout reste sur ce téléphone : l'appli n'a pas accès à internet.</p></div>`;
       m.innerHTML = h; liaisonsActions(); return;
     }
     // alertes
@@ -392,7 +392,7 @@
         feuilleOp(null, { date: fc.date || auj(), label: lib, amount: -(fc.amount || 0), cat: L.categoriser(lib + ' ' + (d.text || '').slice(0, 300), -1, D.regles), docs: [id], src: 'facture' });
       };
       f.querySelector('#dPartager').onclick = () => A && A.partagerDocument(d.file);
-      f.querySelector('#dRelire').onclick = () => { if (A) { $('#lecture').hidden = false; A.relireDocument(d.file); } };
+      f.querySelector('#dRelire').onclick = () => { if (A) { App.lecture(true); A.relireDocument(d.file); } };
       f.querySelector('#dSuppr').onclick = () => { pile.push(() => feuilleDoc(id)); confirmer('Supprimer définitivement ce document du téléphone ?', () => {
         D.ops.forEach(x => { if (x.docs) x.docs = x.docs.filter(i => i !== id); });
         D.docs = D.docs.filter(x => x.id !== id);
@@ -448,11 +448,24 @@
     bulle(d.fac.amount ? 'Montant trouvé : ' + eur(d.fac.amount) : 'Montant toujours introuvable');
   }
 
-  function onReleve(nom, texte) {
+  function onReleve(nom, texte) { onReleves([{ nom, texte }]); }
+  function onReleves(liste) {
+    $('#lecture').hidden = true;
     let lues = [];
-    try { lues = L.lireReleve(nom, texte); } catch (e) { lues = []; }
+    const ratés = [];
+    (liste || []).forEach(f => {
+      let ops = [];
+      try {
+        if (f.pdf) ops = L.lireRelevePDF(JSON.parse(f.pdf), auj());
+        else if (f.texte) ops = L.lireReleve(f.nom, f.texte);
+      } catch (e) { ops = []; }
+      if (ops.length) lues = lues.concat(ops);
+      else ratés.push(f);
+    });
     if (!lues.length) {
-      ouvrir(entete('Relevé non reconnu') + `<p>Aucune opération trouvée dans « ${esc(nom)} ».</p><p class="petit">Dans l'espace de votre banque, choisissez l'export des opérations au format <b>CSV</b> (ou Excel/CSV, OFX, QIF), pas le relevé PDF.</p><button class="btn plein" data-fermer>OK</button>`);
+      const pdfVide = ratés.some(f => f.pdf && f.pdf.length < 50);
+      ouvrir(entete('Relevé non reconnu') + `<p>Aucune opération trouvée dans ${ratés.map(f => '« ' + esc(f.nom) + ' »').join(', ')}.</p>
+        <p class="petit">${pdfVide ? 'Ce PDF ne contient pas de texte (c\'est une image scannée) : téléchargez plutôt le relevé depuis l\'espace en ligne de votre banque.' : 'Vérifiez qu\'il s\'agit bien d\'un relevé de compte (PDF, CSV, OFX ou QIF). Si le problème continue, envoyez-moi une capture d\'écran d\'une page du relevé, en masquant les informations personnelles.'}</p><button class="btn plein" data-fermer>OK</button>`);
       return;
     }
     const nv = L.nouvelles(D.ops, lues);
@@ -474,7 +487,9 @@
     const deb = +D.reglages.debutExercice || 1;
     if (nv.length) exercice = L.exerciceDe(nv.map(o => o.date).sort().pop(), deb);
     ouvrir(entete('Relevé importé') + `<div class="carte">
-      <p><b>${lues.length}</b> opérations lues (du ${dfr(dates[0])} au ${dfr(dates[dates.length - 1])}).</p>
+      <p><b>${lues.length}</b> opérations lues (du ${dfr(dates[0])} au ${dfr(dates[dates.length - 1])})${liste.length > 1 ? ` dans ${liste.length - ratés.length} relevé${liste.length - ratés.length > 1 ? 's' : ''}` : ''}.</p>
+      ${ratés.length ? `<p class="orange">⚠️ Non lu${ratés.length > 1 ? 's' : ''} : ${ratés.map(f => esc(f.nom)).join(', ')}</p>` : ''}
+      <p class="tres-petit">Vérifiez quelques montants par rapport au relevé : la lecture des PDF dépend de la mise en page de chaque banque.</p>
       <p>✅ <b>${nv.length}</b> nouvelles ajoutées${lues.length - nv.length ? `, ${lues.length - nv.length} déjà présentes ignorées` : ''}.</p>
       ${nv.length ? `<p>🏷️ ${auto} classées automatiquement, <b>${nv.length - auto}</b> à classer.</p>` : ''}
       ${lies ? `<p>📎 ${lies} facture${lies > 1 ? 's' : ''} déjà photographiée${lies > 1 ? 's' : ''} rattachée${lies > 1 ? 's' : ''}.</p>` : ''}</div>
@@ -667,8 +682,8 @@
       return false;
     },
     annule() { $('#lecture').hidden = true; opPourDoc = null; },
-    lecture(v) { $('#lecture').hidden = !v; },
-    onDocument, onRelu, onReleve,
+    lecture(v, texte) { $('#lectureTexte').textContent = texte || 'Lecture de la facture…'; $('#lecture').hidden = !v; },
+    onDocument, onRelu, onReleve, onReleves,
     onRestaure(json) {
       try { const x = JSON.parse(json); if (!x.ops) throw 0; D = x; charger.apres(); enregistrer(); aller('accueil'); bulle('Sauvegarde restaurée'); }
       catch (e) { bulle('Fichier de sauvegarde illisible'); }

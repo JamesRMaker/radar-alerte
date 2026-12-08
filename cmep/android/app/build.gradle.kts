@@ -52,6 +52,8 @@ dependencies {
     implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
     // Lecture du texte des factures, directement sur le téléphone (rien n'est envoyé sur internet)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Lecture du texte des relevés bancaires en PDF (sur le téléphone)
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     // Partage des fichiers (photo, export) avec les autres applis
     implementation("androidx.core:core:1.13.1")
 }
