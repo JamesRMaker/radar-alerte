@@ -29,6 +29,19 @@
     D.reglages.fisc = D.reglages.fisc || {};
     // plus d'opérations « à classer » : une sortie est une dépense, une entrée une recette
     D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; });
+    reclasserSociete();
+  }
+  /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles) appliquées aux lignes déjà là. */
+  function reclasserSociete() {
+    if ((D.version || 1) >= 2) return;
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel) return;
+      const c = L.categorieSociete(o.label, o.amount);
+      if (c && c !== o.cat) { o.cat = c; n++; }
+    });
+    D.version = 2;
+    if (n) { enregistrer(); setTimeout(() => bulle(n + ' opération' + (n > 1 ? 's' : '') + ' reclassée' + (n > 1 ? 's' : '') + ' dans les nouvelles catégories', 4500), 600); }
   }
   let minuteur = null;
   function enregistrer() {
@@ -106,7 +119,7 @@
 
   // ------------------------------------------------------------------ navigation
   let vue = 'accueil';
-  let filtreOps = { q: '', f: 'toutes', cle: '' };
+  let filtreOps = { q: '', f: 'toutes', cle: '', cat: '' };
   function aller(v, opts) {
     vue = v;
     document.querySelectorAll('#onglets button').forEach(b => b.classList.toggle('actif', b.dataset.v === v));
@@ -163,15 +176,22 @@
     const parPoste = {};
     ops.forEach(o => { if (L.typeOp(o) === 'dep') parPoste[o.cat] = (parPoste[o.cat] || 0) - o.amount; });
     const postes = Object.entries(parPoste).filter(([c, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const parSource = {};
+    ops.forEach(o => { if (o.amount > 0) parSource[o.cat] = (parSource[o.cat] || 0) + o.amount; });
+    const sources = Object.entries(parSource).sort((a, b) => b[1] - a[1]);
+    if (sources.length) {
+      h += `<div class="carte"><h2>D'où vient l'argent</h2>${sources.map(([c, v]) => `<button class="cat-ligne" data-cat="${c}" style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b class="vert">${eur0(v)}</b></div><div class="jauge"><div style="width:${Math.max(2, v / t.rec * 100)}%;background:#22C55E"></div></div></button>`).join('')}</div>`;
+    }
     if (postes.length) {
-      h += `<div class="carte"><h2>Où part l'argent</h2>${postes.slice(0, 8).map(([c, v]) => `<div class="cat-ligne"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b>${eur0(v)}</b></div><div class="jauge"><div style="width:${Math.max(2, v / t.dep * 100)}%"></div></div></div>`).join('')}</div>`;
+      h += `<div class="carte"><h2>Où part l'argent</h2>${postes.map(([c, v]) => `<button class="cat-ligne" data-cat="${c}" style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b>${eur0(v)}</b></div><div class="jauge"><div style="width:${Math.max(2, v / t.dep * 100)}%"></div></div></button>`).join('')}</div>`;
     }
     m.innerHTML = h;
     liaisonsActions();
+    m.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => aller('operations', { f: 'toutes', q: '', cle: '', cat: b.dataset.cat }));
     m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const g = b.dataset.go;
       if (g === 'optimiser') aller('optimiser');
-      else aller('operations', { f: g, q: '', cle: '' });
+      else aller('operations', { f: g, q: '', cle: '', cat: '' });
     });
   }
   function liaisonsActions() {
@@ -192,13 +212,16 @@
     if (f === 'aclasser') liste = liste.filter(o => o.cat === 'aclasser');
     if (f === 'sanspiece') liste = liste.filter(o => o.amount < 0 && L.typeOp(o) === 'dep' && !(o.docs && o.docs.length) && !L.SANS_PIECE_OK.includes(o.cat));
     if (filtreOps.cle) liste = liste.filter(o => (L.cle(o.label) || o.label) === filtreOps.cle);
+    if (filtreOps.cat) liste = liste.filter(o => o.cat === filtreOps.cat);
     if (q) liste = liste.filter(o => L.sansAccents(o.label + ' ' + cat(o.cat).label + ' ' + (o.note || '') + ' ' + Math.abs(o.amount).toFixed(2).replace('.', ',')).toLowerCase().includes(q));
     liste.sort((x, y) => x.date < y.date ? 1 : x.date > y.date ? -1 : 0);
     const puces = [['toutes', 'Toutes'], ['depenses', 'Dépenses'], ['recettes', 'Recettes'], ['sanspiece', 'Sans justificatif']];
     let h = `<input class="recherche" id="q" type="search" placeholder="🔍 Rechercher (libellé, montant…)" value="${esc(filtreOps.q)}">
       <div class="puces">${puces.map(([k, l]) => `<button class="puce ${f === k ? 'actif' : ''}" data-f="${k}">${l}</button>`).join('')}
       ${filtreOps.cle ? `<button class="puce actif" data-f="__cle">✕ ${esc(filtreOps.cle)}</button>` : ''}</div>
-      <div class="rangee" style="margin:6px 0"><button class="btn clair mini" id="oReleve">🏦 Importer un relevé</button></div>`;
+      <div class="rangee" style="margin:6px 0"><select id="oCat" class="recherche" style="flex:1;padding:8px 10px"><option value="">Toutes les catégories</option>${optionsCategories(filtreOps.cat || '')}</select>
+      <button class="btn clair mini" id="oReleve">🏦 Relevé</button></div>
+      ${filtreOps.cat ? `<div class="petit" style="margin:4px">Total : <b>${eur(liste.reduce((s, o) => s + o.amount, 0))}</b> (${liste.length} opérations)</div>` : ''}`;
     if (!liste.length) h += `<div class="vide">Aucune opération${D.ops.length ? ' pour ce filtre' : ''}.</div>`;
     let moisCourant = '', total = 0;
     const blocs = [];
@@ -221,6 +244,7 @@
     m.querySelectorAll('[data-f]').forEach(bt => bt.onclick = () => { if (bt.dataset.f === '__cle') filtreOps.cle = ''; else filtreOps.f = bt.dataset.f; limite = 150; vOperations(m); });
     m.querySelectorAll('[data-op]').forEach(bt => bt.onclick = () => feuilleOp(bt.dataset.op));
     $('#oReleve').onclick = importerReleve;
+    $('#oCat').onchange = e => { filtreOps.cat = e.target.value; limite = 150; vOperations(m); };
     $('#ajout').onclick = () => feuilleOp(null);
     const p = $('#plus'); if (p) p.onclick = () => { limite += 300; vOperations(m); };
   }
@@ -280,13 +304,14 @@
       const sauver = () => {
         lire();
         if (!o.amount) { bulle('Indiquez un montant'); return false; }
+        if (o.cat !== catAvant) o.manuel = true;   // choix de l'utilisateur : jamais reclassé automatiquement
         const i = D.ops.findIndex(x => x.id === o.id);
         if (i >= 0) D.ops[i] = o; else D.ops.push(o);
         const ap = f.querySelector('#fApprendre');
         if (ap && ap.checked) {
           const k = L.cle(o.label);
           D.regles[k] = o.cat;
-          D.ops.forEach(x => { if (L.cle(x.label) === k) x.cat = o.cat; });
+          D.ops.forEach(x => { if (L.cle(x.label) === k) { x.cat = o.cat; x.manuel = true; } });
         }
         enregistrer();
         return true;
@@ -695,7 +720,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));

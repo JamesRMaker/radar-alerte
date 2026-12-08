@@ -174,5 +174,14 @@ eq('simulation optimum ≥ extrêmes', sim.meilleur.net >= Math.max(sim.toutDivi
 const ex = L.csvComptable([{ id: 'a', date: '2026-11-15', label: 'CB PHARMACIE', amount: -70, cat: 'medical', docs: ['d1'] }], { d1: { file: 'abc.jpg' } });
 eq('export fichiers', ex.fichiers, [{ file: 'abc.jpg', name: '2026-11-15_CB_PHARMACIE_70,00.jpg' }]);
 
+// --- catégories propres à la société
+eq('catégories société', [
+  L.categoriser('VIR SAS MEDICALE ESTHETIC REDEVANCE NOV', 2500),
+  L.categoriser('VIR HELLODOC DR MEBROUK', 180),
+  L.categoriser('VIR ANDPC FORMATION OBLIGATOIRE', 900),
+  L.categoriser('PRLV SEPA HARMONIE MUTUELLE', -120),
+  L.categoriser('PRLV SEPA MACSF RCP', -300),
+  L.categoriser('VIR MGEN TIERS PAYANT', 250),
+], ['redevance_mea', 'hellodoc_rec', 'formation_rec', 'mutuelle', 'assur', 'hon_caisse']);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

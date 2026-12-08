@@ -8,8 +8,11 @@
   // une entrée toujours une recette : la catégorie ne sert qu'au détail.
   const CATS = [
     { id: 'aclasser', label: 'À classer', type: 'auto', ico: '❔' },
-    { id: 'hon_caisse', label: 'Honoraires CPAM & mutuelles', type: 'rec', ico: '🏥' },
+    { id: 'hon_caisse', label: 'Honoraires CPAM & complémentaires (tiers payant)', type: 'rec', ico: '🏥' },
     { id: 'hon_pat', label: 'Honoraires patients (CB, chèques)', type: 'rec', ico: '💳' },
+    { id: 'redevance_mea', label: 'Redevances SAS Médicale Esthetic', type: 'rec', ico: '💎' },
+    { id: 'formation_rec', label: 'Formations obligatoires (revenus)', type: 'rec', ico: '🎓' },
+    { id: 'hellodoc_rec', label: 'Remboursements Hellodoc (Dr Mebrouk)', type: 'rec', ico: '🔄' },
     { id: 'retro_rec', label: 'Rétrocessions reçues', type: 'rec', ico: '🤝' },
     { id: 'autre_rec', label: 'Autres recettes', type: 'rec', ico: '➕' },
     { id: 'loyer', label: 'Loyer & charges des locaux', type: 'dep', ico: '🏢' },
@@ -23,6 +26,7 @@
     { id: 'info', label: 'Informatique & logiciels', type: 'dep', ico: '💻' },
     { id: 'telecom', label: 'Téléphone & internet', type: 'dep', ico: '📞' },
     { id: 'energie', label: 'Énergie & eau', type: 'dep', ico: '⚡' },
+    { id: 'mutuelle', label: 'Mutuelles', type: 'dep', ico: '❤️‍🩹' },
     { id: 'assur', label: 'Assurances', type: 'dep', ico: '☂️' },
     { id: 'banque', label: 'Frais bancaires', type: 'dep', ico: '🏦' },
     { id: 'vehicule', label: 'Véhicule & déplacements', type: 'dep', ico: '🚗' },
@@ -41,6 +45,24 @@
   CATS.forEach(c => { CAT[c.id] = c; });
 
   // Mots repérés dans les libellés bancaires et les factures
+  // Règles propres à la Selarl Groupe CMEP : vérifiées avant toutes les autres
+  const REGLES_SOCIETE_REC = [
+    ['redevance_mea', ['MEDICALE ESTHETIC', 'MEDICAL ESTHETIC', 'MEDICALE ESTHETIQUE', 'ESTHETIC']],
+    ['hellodoc_rec', ['HELLODOC', 'MEBROUK']],
+    ['formation_rec', ['FORMATION', 'FORMATIONS', 'ANDPC', 'DPC', 'FIF PL', 'FIFPL', 'FAF PM', 'OGDPC']],
+  ];
+  const REGLES_SOCIETE_DEP = [
+    ['mutuelle', ['MUTUELLE', 'MUTUALITE', 'MUTUELLES', 'HARMONIE', 'MGEN', 'MNH', 'ALAN', 'MALAKOFF HUMANIS', 'AG2R', 'SWISSLIFE SANTE', 'SWISS LIFE SANTE', 'COMPLEMENTAIRE SANTE', 'APRIL SANTE']],
+  ];
+  /** Catégorie donnée par les règles de la société seulement (sert aussi à reclasser l'existant). */
+  function categorieSociete(libelle, montant) {
+    const L = mots(libelle);
+    for (const [cat, liste] of (montant > 0 ? REGLES_SOCIETE_REC : REGLES_SOCIETE_DEP)) {
+      for (const m of liste) if (L.includes(motsRegle(m))) return cat;
+    }
+    return null;
+  }
+
   const REGLES = [
     ['dividendes', ['DIVIDENDE']],
     ['is', ['IMPOT SUR LES SOC', 'IMPOT SOCIETE', 'ACOMPTE IS', 'SOLDE IS', 'ACPT IS']],
@@ -97,6 +119,8 @@
   function categoriser(libelle, montant, apprises) {
     const k = cle(libelle);
     if (apprises && k && apprises[k]) return apprises[k];
+    const soc = categorieSociete(libelle, montant);
+    if (soc) return soc;
     const L = mots(libelle);
     const regles = montant > 0 ? REGLES_RECETTES : REGLES;
     for (const [cat, liste] of regles) {
@@ -719,7 +743,7 @@
   }
 
   const API = {
-    CATS, CAT, cle, categoriser, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
