@@ -653,7 +653,8 @@
     tns: 45,               // cotisations sociales du gérant, en % de sa rémunération nette (ordre de grandeur)
     tmi: 30,               // tranche marginale d'impôt sur le revenu du foyer
     capital: 0, primes: 0, cca: 0,
-    parts: 100,            // part des parts sociales détenue par le gérant
+    associes: 2,           // nombre d'associés gérants (rémunérés à parts égales)
+    parts: 0,              // part du capital de l'associé (0 = parts égales)
     distribue: 100,        // part du bénéfice après impôt versée en dividendes
   };
 
@@ -665,15 +666,23 @@
   }
 
   /** Un scénario : rémunération nette R du gérant. P = résultat avant rémunération du gérant et ses cotisations. */
+  /**
+   * Un scénario : chaque associé gérant reçoit la même rémunération nette R.
+   * P = résultat de la société avant les rémunérations des gérants et leurs cotisations.
+   * Les montants « pour vous » concernent un associé (parts = sa part du capital).
+   */
   function scenario(P, R, p) {
+    const n = Math.max(1, Math.round(p.associes || 1));
+    const part = (p.parts > 0 ? p.parts : 100 / n) / 100;
     const t = p.tns / 100;
     const cot = R * t;
-    const benef = P - R - cot;
+    const benef = P - n * (R + cot);
     const is = impotSocietes(benef, p);
     const apresIS = Math.max(0, benef - is);
     const distribue = apresIS * p.distribue / 100;
-    const divGerant = distribue * p.parts / 100;
-    const seuil = 0.10 * (p.capital + p.primes + p.cca);
+    const divGerant = distribue * part;
+    // seuil des 10 % : sa part du capital et des primes + son propre compte courant
+    const seuil = 0.10 * ((p.capital + p.primes) * part + p.cca);
     const divBas = Math.min(divGerant, seuil), divHaut = divGerant - divBas;
     const impDivBas = divBas * p.pfu / 100;
     // Au-delà des 10 % : cotisations sociales d'indépendant (au lieu des prélèvements sociaux) + 12,8 % d'impôt
@@ -682,17 +691,18 @@
     const irR = R * 0.9 * p.tmi / 100;   // abattement de 10 % pour frais
     const net = R - irR + divGerant - impDivBas - cotDivHaut - irDivHaut;
     return {
-      R: r2(R), cot: r2(cot), benef: r2(benef), is: r2(is), divGerant: r2(divGerant), seuil: r2(seuil),
+      R: r2(R), cot: r2(cot), benef: r2(benef), is: r2(is), divGerant: r2(divGerant), seuil: r2(seuil), associes: n,
       divBas: r2(divBas), divHaut: r2(divHaut), impDiv: r2(impDivBas + cotDivHaut + irDivHaut), irR: r2(irR),
-      net: r2(net), garde: r2(apresIS - distribue), prelev: r2(cot + is + irR + impDivBas + cotDivHaut + irDivHaut),
+      net: r2(net), garde: r2(apresIS - distribue),
     };
   }
 
   function simuler(P, pIn, Ractuel) {
     const p = Object.assign({}, PARAMS_DEFAUT, pIn || {});
     if (!(P > 0)) return null;
+    const n = Math.max(1, Math.round(p.associes || 1));
     const t = p.tns / 100;
-    const Rmax = P / (1 + t);
+    const Rmax = P / n / (1 + t);
     let meilleur = null;
     const courbe = [];
     for (let i = 0; i <= 200; i++) {

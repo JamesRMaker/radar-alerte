@@ -162,7 +162,9 @@ eq('IS 80000', L.impotSocietes(80000, L.PARAMS_DEFAUT), 15750);
 eq('IS 30000', L.impotSocietes(30000, L.PARAMS_DEFAUT), 4500);
 
 // --- simulation
-const sim = L.simuler(200000, { capital: 10000, cca: 20000, tns: 45, tmi: 30 });
+const sim = L.simuler(200000, { associes: 1, parts: 100, capital: 10000, cca: 20000, tns: 45, tmi: 30 });
+const sim2 = L.simuler(400000, { associes: 2, capital: 20000, cca: 20000, tns: 45, tmi: 30 });
+eq('simulation 2 associés = 1 associé avec moitié', [sim2.meilleur.R > 0, Math.abs(sim2.toutDividendes.is - L.impotSocietes(400000, L.PARAMS_DEFAUT)) < 1], [true, true]);
 console.log('Simulation 200 000 € :');
 for (const k of ['toutDividendes', 'toutRemuneration', 'meilleur']) {
   const s = sim[k];

@@ -157,8 +157,8 @@
     const al = [];
     if (an.aClasser) al.push(`<button class="alerte" data-go="aclasser"><span class="ico">❔</span><span><b>${an.aClasser} opération${an.aClasser > 1 ? 's' : ''} à classer</b><br><span class="petit">Choisissez une catégorie : l'appli s'en souviendra.</span></span></button>`);
     if (an.sansPiece.length) al.push(`<button class="alerte" data-go="sanspiece"><span class="ico">📎</span><span><b>${an.sansPiece.length} dépense${an.sansPiece.length > 1 ? 's' : ''} sans justificatif</b> (${eur0(an.montantSansPiece)})<br><span class="petit">Une dépense sans facture peut être refusée en cas de contrôle.</span></span></button>`);
-    if (an.doublons.length) al.push(`<button class="alerte" data-go="optimiser"><span class="ico">⚠️</span><span><b>${an.doublons.length} doublon${an.doublons.length > 1 ? 's' : ''} possible${an.doublons.length > 1 ? 's' : ''}</b><br><span class="petit">Même montant, même libellé, à quelques jours d'écart.</span></span></button>`);
     if (an.hausses.length) al.push(`<button class="alerte bleue" data-go="optimiser"><span class="ico">📈</span><span><b>${an.hausses.length} hausse${an.hausses.length > 1 ? 's' : ''} de prix repérée${an.hausses.length > 1 ? 's' : ''}</b><br><span class="petit">Abonnements dont le prix a augmenté.</span></span></button>`);
+    echeances().forEach(e => al.push(`<button class="alerte" data-doc="${e.d.id}"><span class="ico">${dossierDe(e.d) === 'contrat' ? '📝' : '⏰'}</span><span><b>${esc(titreDoc(e.d))}</b><br><span class="petit">${e.txt}</span></span></button>`));
     if (al.length) h += al.join('');
     // barres mensuelles
     const debM = +deb.slice(5, 7), debA = +deb.slice(0, 4);
@@ -187,6 +187,7 @@
     }
     m.innerHTML = h;
     liaisonsActions();
+    m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
     m.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => aller('operations', { f: 'toutes', q: '', cle: '', cat: b.dataset.cat }));
     m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const g = b.dataset.go;
@@ -353,45 +354,111 @@
   }
 
   // ------------------------------------------------------------------ DOCUMENTS
-  let filtreDocs = 'tous';
+  const DOSSIERS = [
+    { id: 'facture', label: 'Factures', ico: '🧾', ajout: 'une facture' },
+    { id: 'contrat', label: 'Contrats', ico: '📝', ajout: 'un contrat' },
+    { id: 'statuts', label: 'Statuts & juridique', ico: '🏛️', ajout: 'un document juridique' },
+    { id: 'admin', label: 'Administratif', ico: '🗂️', ajout: 'un document administratif' },
+  ];
+  const DOSSIER = {}; DOSSIERS.forEach(x => { DOSSIER[x.id] = x; });
+  const dossierDe = d => d.dossier || 'facture';
+  const titreDoc = d => d.titre || (dossierDe(d) === 'facture' && d.fac && d.fac.vendor) || d.name || 'Document';
+  const joursAvant = date => date ? Math.round((Date.parse(date) - Date.parse(auj())) / 864e5) : null;
+  /** Date limite pour résilier un contrat (échéance moins le préavis). */
+  function limiteResiliation(d) {
+    const c = d.contrat || {};
+    if (!c.echeance) return null;
+    const e = new Date(c.echeance + 'T00:00:00Z');
+    e.setUTCMonth(e.getUTCMonth() - (+c.preavis || 0));
+    return e.toISOString().slice(0, 10);
+  }
+  /** Contrats à résilier bientôt et documents qui expirent (pour l'accueil). */
+  function echeances() {
+    const out = [];
+    D.docs.forEach(d => {
+      if (dossierDe(d) === 'contrat') {
+        const l = limiteResiliation(d), j = joursAvant(l);
+        if (j != null && j >= -15 && j <= 60) out.push({ d, j, txt: j >= 0 ? `résiliation possible jusqu'au ${dfr(l)}` : `échéance du préavis passée (${dfr(l)})` });
+      } else if (d.expire) {
+        const j = joursAvant(d.expire);
+        if (j != null && j <= 30) out.push({ d, j, txt: j >= 0 ? `expire le ${dfr(d.expire)}` : `expiré depuis le ${dfr(d.expire)}` });
+      }
+    });
+    return out.sort((a, b) => a.j - b.j);
+  }
+
+  let filtreDocs = 'tous', rechercheDocs = '';
   function vDocuments(m) {
+    const libres = D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id));
     let liste = D.docs.slice().sort((a, b) => (a.added || '') < (b.added || '') ? 1 : -1);
-    if (filtreDocs === 'libres') liste = liste.filter(d => !opDuDoc(d.id));
-    let h = `<div class="actions"><button class="gros" id="dPhoto"><span>📷</span>Photographier</button><button class="gros clair" id="dFichier"><span>📄</span>Importer PDF / image</button></div>
+    if (filtreDocs === 'libres') liste = liste.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id));
+    else if (DOSSIER[filtreDocs]) liste = liste.filter(d => dossierDe(d) === filtreDocs);
+    const q = L.sansAccents(rechercheDocs).toLowerCase();
+    if (q) liste = liste.filter(d => L.sansAccents([titreDoc(d), d.name, d.note, d.text, d.contrat && d.contrat.fournisseur].join(' ')).toLowerCase().includes(q));
+    const dos = DOSSIER[filtreDocs];
+    const nb = id => D.docs.filter(d => dossierDe(d) === id).length;
+    let h = `<div class="actions"><button class="gros" id="dPhoto"><span>📷</span>Photographier${dos && dos.id !== 'facture' ? ' ' + dos.ajout : ''}</button><button class="gros clair" id="dFichier"><span>📄</span>Importer PDF / image</button></div>
+      <input class="recherche" id="qd" type="search" placeholder="🔍 Rechercher dans les documents" value="${esc(rechercheDocs)}">
       <div class="puces"><button class="puce ${filtreDocs === 'tous' ? 'actif' : ''}" data-fd="tous">Tous (${D.docs.length})</button>
-      <button class="puce ${filtreDocs === 'libres' ? 'actif' : ''}" data-fd="libres">Non rattachés (${D.docs.filter(d => !opDuDoc(d.id)).length})</button></div>`;
-    if (!liste.length) h += `<div class="vide">Aucun document.<br><span class="petit">Astuce : depuis vos mails ou la galerie, « Partager » → CMEP Gestion.</span></div>`;
+      ${DOSSIERS.map(x => `<button class="puce ${filtreDocs === x.id ? 'actif' : ''}" data-fd="${x.id}">${x.ico} ${x.label} (${nb(x.id)})</button>`).join('')}
+      <button class="puce ${filtreDocs === 'libres' ? 'actif' : ''}" data-fd="libres">⚠️ Factures non rattachées (${libres.length})</button></div>`;
+    if (filtreDocs === 'tous' && !q) h += `<p class="tres-petit">Les documents ajoutés depuis « Tous » vont dans Factures : choisissez d'abord un dossier pour un contrat, les statuts ou un document administratif.</p>`;
+    if (!liste.length) h += `<div class="vide">Aucun document${q ? ' trouvé' : ''}.<br><span class="petit">Astuce : depuis vos mails ou la galerie, « Partager » → CMEP Gestion.</span></div>`;
     h += `<div class="grille">${liste.map(d => {
-      const o = opDuDoc(d.id);
       const img = /^image\//.test(d.mime || '') ? `style="background-image:url('doc/${encodeURIComponent(d.file)}')"` : '';
-      return `<button class="doc" data-doc="${d.id}"><div class="vign" ${img}>${img ? '' : '📄'}</div><div class="info"><div class="n">${esc(d.fac && d.fac.vendor || d.name)}</div>
-        <div class="petit">${d.fac && d.fac.amount ? eur(d.fac.amount) : '—'} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}</div>
-        <div class="etat ${o ? 'vert' : 'orange'}">${o ? '✅ Rattaché' : '⚠️ Non rattaché'}</div></div></button>`;
+      const ds = dossierDe(d);
+      let etat = '', sous = '';
+      if (ds === 'facture') {
+        const o = opDuDoc(d.id);
+        sous = `${d.fac && d.fac.amount ? eur(d.fac.amount) : '—'} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}`;
+        etat = `<div class="etat ${o ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : '⚠️ Non rattachée'}</div>`;
+      } else if (ds === 'contrat') {
+        const c = d.contrat || {};
+        sous = c.echeance ? 'Échéance ' + dfr(c.echeance) : (c.fournisseur ? esc(c.fournisseur) : 'Contrat');
+        const j = joursAvant(limiteResiliation(d));
+        if (j != null && j >= 0 && j <= 60) etat = `<div class="etat orange">⏰ À résilier avant ${j} j</div>`;
+      } else {
+        sous = d.dateDoc ? dfr(d.dateDoc) : DOSSIER[ds].label;
+        const j = joursAvant(d.expire);
+        if (j != null && j <= 30) etat = `<div class="etat ${j < 0 ? 'rouge' : 'orange'}">${j < 0 ? '⛔ Expiré' : '⏰ Expire dans ' + j + ' j'}</div>`;
+      }
+      return `<button class="doc" data-doc="${d.id}"><div class="vign" ${img}>${img ? '' : DOSSIER[ds].ico}</div><div class="info"><div class="n">${esc(titreDoc(d))}</div>
+        <div class="petit">${sous}</div>${etat}</div></button>`;
     }).join('')}</div>`;
     m.innerHTML = h;
-    $('#dPhoto').onclick = () => photo(null);
-    $('#dFichier').onclick = () => fichier(null);
+    const dossierAjout = () => DOSSIER[filtreDocs] ? filtreDocs : 'facture';
+    $('#dPhoto').onclick = () => photo(null, dossierAjout());
+    $('#dFichier').onclick = () => fichier(null, dossierAjout());
+    const qd = $('#qd');
+    qd.oninput = () => { rechercheDocs = qd.value; const pos = qd.selectionStart; vDocuments(m); const c = $('#qd'); c.focus(); c.setSelectionRange(pos, pos); };
     m.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { filtreDocs = b.dataset.fd; vDocuments(m); });
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
+  }
+
+  function choixDossier(d) {
+    return `<label class="champ">Dossier<select id="dDossier">${DOSSIERS.map(x => `<option value="${x.id}" ${dossierDe(d) === x.id ? 'selected' : ''}>${x.ico} ${x.label}</option>`).join('')}</select></label>`;
   }
 
   function feuilleDoc(id) {
     const d = docParId(id);
     if (!d) return;
+    const ds = dossierDe(d);
+    if (ds !== 'facture') return feuilleDocAutre(d);
     const o = opDuDoc(id);
     const fac = d.fac || {};
     const cands = o ? [] : L.correspondances(D.ops, fac).slice(0, 5);
     const img = /^image\//.test(d.mime || '');
-    let h = entete(fac.vendor || 'Document') +
+    let h = entete(fac.vendor || 'Facture') +
       (img ? `<img class="apercu" src="doc/${encodeURIComponent(d.file)}" id="dOuvrir">` : `<div class="pdf" id="dOuvrir">📄<div class="petit">Toucher pour ouvrir</div></div>`) +
       `<div class="carte"><h2>Lu sur la facture</h2>
       <label class="champ">Fournisseur<input id="dVendeur" value="${esc(fac.vendor || '')}"></label>
       <div class="deux"><label class="champ">Montant TTC (€)<input id="dMt" inputmode="decimal" value="${fac.amount ? fac.amount.toFixed(2).replace('.', ',') : ''}"></label>
       <label class="champ">Date<input type="date" id="dDate" value="${fac.date || ''}"></label></div>
       ${fac.tva ? `<p class="petit">TVA indiquée : ${eur(fac.tva)}</p>` : ''}
+      ${choixDossier(d)}
       <button class="btn clair mini" id="dMaj">Mettre à jour</button></div>`;
     if (o) {
-      h += `<div class="carte"><h2>Rattaché à</h2>${ligneOp(o)}<button class="btn clair mini" id="dDetacher">Détacher</button></div>`;
+      h += `<div class="carte"><h2>Rattachée à</h2>${ligneOp(o)}<button class="btn clair mini" id="dDetacher">Détacher</button></div>`;
     } else {
       h += `<div class="carte"><h2>Rattacher à une opération</h2>`;
       if (cands.length) h += `<p class="petit">Opérations du relevé avec le même montant :</p>` + cands.map(c => `<div style="display:flex;gap:6px;align-items:center">${ligneOp(c).replace('class="op"', 'class="op" style="flex:1"')}<button class="btn mini" data-lier="${c.id}">Lier</button></div>`).join('');
@@ -408,6 +475,7 @@
         enregistrer();
       };
       f.querySelector('#dMaj').onclick = () => { lireChamps(); fermer(); feuilleDoc(id); };
+      f.querySelector('#dDossier').onchange = e => { changerDossier(d, e.target.value); };
       const det = f.querySelector('#dDetacher');
       if (det) det.onclick = () => { o.docs = o.docs.filter(x => x !== id); enregistrer(); fermer(); feuilleDoc(id); dessiner(); };
       f.querySelectorAll('[data-lier]').forEach(b => b.onclick = () => { rattacher(id, b.dataset.lier); pile.length = 0; fermer(); dessiner(); bulle('Justificatif rattaché'); });
@@ -420,29 +488,104 @@
         pile.length = 0;
         feuilleOp(null, { date: fc.date || auj(), label: lib, amount: -(fc.amount || 0), cat: L.categoriser(lib + ' ' + (d.text || '').slice(0, 300), -1, D.regles), docs: [id], src: 'facture' });
       };
-      f.querySelector('#dPartager').onclick = () => A && A.partagerDocument(d.file);
-      f.querySelector('#dRelire').onclick = () => { if (A) { App.lecture(true); A.relireDocument(d.file); } };
-      f.querySelector('#dSuppr').onclick = () => { pile.push(() => feuilleDoc(id)); confirmer('Supprimer définitivement ce document du téléphone ?', () => {
-        D.ops.forEach(x => { if (x.docs) x.docs = x.docs.filter(i => i !== id); });
-        D.docs = D.docs.filter(x => x.id !== id);
-        if (A) A.supprimerDocument(d.file);
-        enregistrer(); dessiner();
-      }, 'Supprimer', true); };
+      boutonsCommuns(f, d);
+    });
+  }
+
+  function changerDossier(d, nv) {
+    d.dossier = nv;
+    if (nv !== 'facture') D.ops.forEach(x => { if (x.docs) x.docs = x.docs.filter(i => i !== d.id); });
+    enregistrer();
+    fermer(); dessiner(); feuilleDoc(d.id);
+    bulle('Rangé dans ' + DOSSIER[nv].label);
+  }
+
+  function boutonsCommuns(f, d) {
+    f.querySelector('#dPartager').onclick = () => A && A.partagerDocument(d.file);
+    const rl = f.querySelector('#dRelire');
+    if (rl) rl.onclick = () => { if (A) { App.lecture(true); A.relireDocument(d.file); } };
+    f.querySelector('#dSuppr').onclick = () => { pile.push(() => feuilleDoc(d.id)); confirmer('Supprimer définitivement ce document du téléphone ?', () => {
+      D.ops.forEach(x => { if (x.docs) x.docs = x.docs.filter(i => i !== d.id); });
+      D.docs = D.docs.filter(x => x.id !== d.id);
+      if (A) A.supprimerDocument(d.file);
+      enregistrer(); dessiner();
+    }, 'Supprimer', true); };
+  }
+
+  /** Contrats, statuts, documents administratifs. */
+  function feuilleDocAutre(d) {
+    const ds = dossierDe(d);
+    const img = /^image\//.test(d.mime || '');
+    const c = d.contrat || {};
+    // dépenses régulières que le contrat peut concerner
+    const cles = {};
+    D.ops.filter(o => o.amount < 0).forEach(o => { const k = L.cle(o.label); if (k) cles[k] = (cles[k] || 0) + 1; });
+    const listeCles = Object.keys(cles).filter(k => cles[k] >= 2).sort();
+    let h = entete(titreDoc(d)) +
+      (img ? `<img class="apercu" src="doc/${encodeURIComponent(d.file)}" id="dOuvrir">` : `<div class="pdf" id="dOuvrir">📄<div class="petit">Toucher pour ouvrir</div></div>`) +
+      `<div class="carte"><label class="champ">Titre<input id="aTitre" value="${esc(d.titre || '')}" placeholder="${ds === 'statuts' ? 'Ex. : Statuts mis à jour 2024' : ds === 'contrat' ? 'Ex. : Contrat Doctolib' : 'Ex. : Extrait Kbis, attestation URSSAF…'}"></label>
+      ${choixDossier(d)}`;
+    if (ds === 'contrat') {
+      const lie = c.cle ? D.ops.filter(o => L.cle(o.label) === c.cle && o.amount < 0) : [];
+      const unAn = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+      const coutAn = -lie.filter(o => o.date > unAn).reduce((s, o) => s + o.amount, 0);
+      h += `<label class="champ">Fournisseur<input id="aFourn" value="${esc(c.fournisseur || '')}"></label>
+        <label class="champ">Dépense liée dans les relevés<select id="aCle"><option value="">— Aucune —</option>${listeCles.map(k => `<option value="${esc(k)}" ${c.cle === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
+        ${c.cle ? `<p class="petit">Coût sur les 12 derniers mois : <b>${eur0(coutAn)}</b> (${lie.filter(o => o.date > unAn).length} prélèvements)</p>` : ''}
+        <div class="deux"><label class="champ">Début<input type="date" id="aDebut" value="${c.debut || ''}"></label>
+        <label class="champ">Échéance / fin<input type="date" id="aEch" value="${c.echeance || ''}"></label></div>
+        <label class="champ">Préavis de résiliation (mois)<input id="aPreavis" inputmode="numeric" value="${c.preavis || ''}" placeholder="Ex. : 1, 2 ou 3"></label>
+        ${limiteResiliation(d) ? `<p class="petit">📅 Pour résilier à l'échéance, envoyer la résiliation avant le <b>${dfr(limiteResiliation(d))}</b>.</p>` : ''}`;
+    } else {
+      h += `<div class="deux"><label class="champ">Date du document<input type="date" id="aDate" value="${d.dateDoc || ''}"></label>
+        <label class="champ">Expire le (facultatif)<input type="date" id="aExpire" value="${d.expire || ''}"></label></div>`;
+    }
+    h += `<label class="champ">Note<textarea id="aNote" rows="2">${esc(d.note || '')}</textarea></label>
+      <button class="btn or plein" id="aOk">Enregistrer</button></div>
+      <div class="rangee"><button class="btn clair" id="dPartager">Partager</button><button class="btn danger" id="dSuppr">Supprimer</button></div>`;
+    ouvrir(h, f => {
+      f.querySelector('#dOuvrir').onclick = () => A && A.ouvrirDocument(d.file);
+      const lire = () => {
+        d.titre = f.querySelector('#aTitre').value.trim();
+        d.note = f.querySelector('#aNote').value.trim();
+        if (ds === 'contrat') {
+          d.contrat = { fournisseur: f.querySelector('#aFourn').value.trim(), cle: f.querySelector('#aCle').value, debut: f.querySelector('#aDebut').value || null,
+            echeance: f.querySelector('#aEch').value || null, preavis: Math.max(0, parseInt(f.querySelector('#aPreavis').value, 10) || 0) };
+        } else {
+          d.dateDoc = f.querySelector('#aDate').value || null;
+          d.expire = f.querySelector('#aExpire').value || null;
+        }
+        enregistrer();
+      };
+      f.querySelector('#aOk').onclick = () => { lire(); pile.length = 0; fermer(); dessiner(); bulle('Enregistré'); };
+      if (ds === 'contrat') f.querySelector('#aCle').onchange = () => { lire(); fermer(); feuilleDoc(d.id); };
+      f.querySelector('#dDossier').onchange = e => { lire(); changerDossier(d, e.target.value); };
+      boutonsCommuns(f, d);
     });
   }
 
   // ------------------------------------------------------------------ photo, fichiers, relevés (retours du téléphone)
-  let opPourDoc = null;
-  function photo(opId) { opPourDoc = opId; if (A) A.photo(); else bulle('Disponible sur le téléphone'); }
-  function fichier(opId) { opPourDoc = opId; if (A) A.choisirDocument(); else bulle('Disponible sur le téléphone'); }
+  let opPourDoc = null, dossierPourDoc = 'facture';
+  function photo(opId, dossier) { opPourDoc = opId; dossierPourDoc = dossier || 'facture'; if (A) A.photo(); else bulle('Disponible sur le téléphone'); }
+  function fichier(opId, dossier) { opPourDoc = opId; dossierPourDoc = dossier || 'facture'; if (A) A.choisirDocument(); else bulle('Disponible sur le téléphone'); }
   function importerReleve() { if (A) A.choisirReleve(); else bulle('Disponible sur le téléphone'); }
 
   function onDocument(info) {
     $('#lecture').hidden = true;
     const fac = L.lireFacture(info.text, auj());
-    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 4000), fac };
+    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 4000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
     D.docs.push(d);
     enregistrer();
+    if (d.dossier !== 'facture') {
+      // contrat, statuts, administratif : pas de rattachement à une opération
+      if (d.dossier === 'contrat' && fac.vendor) d.contrat = { fournisseur: fac.vendor };
+      if (d.dossier !== 'contrat' && fac.date) d.dateDoc = fac.date;
+      enregistrer();
+      pile.length = 0; fermer(); dessiner();
+      bulle('Document ajouté dans ' + DOSSIER[d.dossier].label);
+      feuilleDoc(d.id);
+      return;
+    }
     if (opPourDoc && opParId(opPourDoc)) {
       const id = opPourDoc; opPourDoc = null;
       rattacher(d.id, id);
@@ -541,14 +684,10 @@
       h += `<div class="carte"><h2>📈 Hausses de prix</h2>${an.hausses.map(x => `<div class="cat-ligne"><div class="h"><span>${esc(x.label)}</span><b class="rouge">+${x.pct} %</b></div>
         <div class="petit">${eur(x.avant)} → ${eur(x.maintenant)} par prélèvement, soit environ ${eur0(x.annuel)} de plus par an. À renégocier ou comparer.</div></div>`).join('')}</div>`;
     }
-    if (an.doublons.length) {
-      h += `<div class="carte"><h2>⚠️ Doublons possibles</h2>${an.doublons.map(([x, y], i) => `${ligneOp(x)}${ligneOp(y)}<div class="rangee" style="margin-bottom:12px"><button class="btn clair mini" data-pasdoublon="${i}">Ce n'est pas un doublon</button></div>`).join('')}
-        <p class="tres-petit">Si c'est un vrai doublon de la banque ou d'un fournisseur, demandez le remboursement.</p></div>`;
-    }
     h += `<div class="carte"><h2>🔁 Abonnements et prélèvements réguliers</h2>`;
     if (an.abonnements.length) {
-      h += `<p class="petit">${an.abonnements.length} dépenses reviennent chaque mois, pour environ <b>${eur0(totalAbos)}</b> sur 12 mois. Vérifiez que chacune sert encore.</p>` +
-        an.abonnements.slice(0, 25).map(x => `<button class="op" data-cle="${esc(x.cle)}"><div class="ic">${cat(x.cat).ico}</div><div class="mil"><div class="lib">${esc(x.cle || x.label)}</div><div class="sous">${esc(cat(x.cat).label)} · ${x.nb} fois</div></div><div class="mt">${eur(x.mensuel)}<small>${eur0(x.annuel)}/an</small></div></button>`).join('');
+      h += `<p class="petit">${an.abonnements.length} dépenses reviennent chaque mois, pour environ <b>${eur0(totalAbos)}</b> sur 12 mois. Vérifiez que chacune sert encore. Ajoutez les contrats dans Documents → Contrats pour être prévenu avant leurs échéances.</p>` +
+        an.abonnements.slice(0, 25).map(x => `<button class="op" data-cle="${esc(x.cle)}"><div class="ic">${cat(x.cat).ico}</div><div class="mil"><div class="lib">${esc(x.cle || x.label)}</div><div class="sous">${(() => { const ct = D.docs.find(d => dossierDe(d) === 'contrat' && d.contrat && d.contrat.cle === x.cle); return ct ? '📝 Contrat' + (ct.contrat.echeance ? ' · échéance ' + dfr(ct.contrat.echeance) : '') + ' · ' : ''; })()}${esc(cat(x.cat).label)} · ${x.nb} fois</div></div><div class="mt">${eur(x.mensuel)}<small>${eur0(x.annuel)}/an</small></div></button>`).join('');
     } else h += `<p class="petit">Il faut au moins 3 mois de relevés pour repérer les abonnements.</p>`;
     h += `</div>`;
     if (an.postes.length) {
@@ -585,19 +724,22 @@
     const base = t.resultat + remu + cotis + isDiv;
     const peutProjeter = part > 0.05 && part < 0.97;
     let P = fp.baseManuelle > 0 ? fp.baseManuelle : (peutProjeter && projeter ? base / part : base);
-    const R = fp.baseManuelle > 0 ? 0 : (peutProjeter && projeter ? remu / part : remu);
+    const nAss = Math.max(1, Math.round(p.associes || 1));
+    // rémunération actuelle de chaque gérant (supposée égale entre associés)
+    const R = fp.baseManuelle > 0 ? 0 : (peutProjeter && projeter ? remu / part : remu) / nAss;
     const sim = L.simuler(P, p, R);
     let h = `<div class="carte"><h2>Bénéfice à partager</h2>
-      <p class="petit">Résultat de l'exercice <b>avant</b> votre rémunération de gérant et vos cotisations URSSAF/CARMF (la simulation les recalcule).</p>
+      <p class="petit">Résultat de la société <b>avant</b> les rémunérations des gérants et leurs cotisations URSSAF/CARMF (la simulation les recalcule).</p>
       <div class="chiffre large" style="margin:8px 0"><div class="lib">${fp.baseManuelle > 0 ? 'Montant saisi' : (peutProjeter && projeter ? 'Projection sur l\'exercice complet' : libExercice(exercice))}</div><div class="val">${eur0(P)}</div></div>
       <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}</div>
       ${peutProjeter && !(fp.baseManuelle > 0) ? `<label class="case"><input type="checkbox" id="proj" ${projeter ? 'checked' : ''}><span>Projeter sur 12 mois (${Math.round(part * 100)} % de l'exercice écoulé)</span></label>` : ''}
       <label class="champ">Ou saisir un autre montant (€)<input id="baseM" inputmode="decimal" placeholder="Laisser vide = calcul automatique" value="${fp.baseManuelle > 0 ? fp.baseManuelle : ''}"></label></div>`;
     h += `<div class="carte"><details class="hyp"><summary>Hypothèses (à vérifier avec votre expert-comptable)</summary>
-      <div class="deux"><label class="champ">Capital social (€)<input data-p="capital" inputmode="decimal" value="${p.capital || ''}"></label>
-      <label class="champ">Compte courant d'associé (€)<input data-p="cca" inputmode="decimal" value="${p.cca || ''}"></label></div>
-      <div class="deux"><label class="champ">Primes d'émission (€)<input data-p="primes" inputmode="decimal" value="${p.primes || ''}"></label>
-      <label class="champ">Vos parts (%)<input data-p="parts" inputmode="decimal" value="${p.parts}"></label></div>
+      <div class="deux"><label class="champ">Associés gérants<input data-p="associes" inputmode="numeric" value="${nAss}"></label>
+      <label class="champ">Vos parts (%)<input data-p="parts" inputmode="decimal" value="${p.parts || ''}" placeholder="${Math.round(100 / nAss)} (égales)"></label></div>
+      <div class="deux"><label class="champ">Capital social de la société (€)<input data-p="capital" inputmode="decimal" value="${p.capital || ''}"></label>
+      <label class="champ">Primes d'émission (€)<input data-p="primes" inputmode="decimal" value="${p.primes || ''}"></label></div>
+      <label class="champ">Votre compte courant d'associé (€)<input data-p="cca" inputmode="decimal" value="${p.cca || ''}"></label>
       <div class="deux"><label class="champ">Cotisations sociales (% de la rémunération nette)<input data-p="tns" inputmode="decimal" value="${p.tns}"></label>
       <label class="champ">Tranche d'impôt du foyer<select data-p="tmi">${[0, 11, 30, 41, 45].map(v => `<option value="${v}" ${+p.tmi === v ? 'selected' : ''}>${v} %</option>`).join('')}</select></label></div>
       <label class="champ">Part du bénéfice versée en dividendes (%)<input data-p="distribue" inputmode="decimal" value="${p.distribue}"></label>
@@ -608,14 +750,14 @@
     } else {
       const s = sim, best = s.meilleur;
       const carteScen = (titre, x, top) => `<div class="scen ${top ? 'top' : ''}"><div class="t"><span>${titre}</span>${top ? '<span class="badge">LE PLUS FAVORABLE</span>' : ''}</div><table>
-        <tr><td>Rémunération nette du gérant</td><td>${eur0(x.R)}</td></tr>
-        <tr><td>Cotisations sociales</td><td>${eur0(x.cot)}</td></tr>
-        <tr><td>Impôt sur les sociétés</td><td>${eur0(x.is)}</td></tr>
+        <tr><td>Rémunération nette${nAss > 1 ? ' de chaque gérant' : ' du gérant'}</td><td>${eur0(x.R)}</td></tr>
+        <tr><td>Cotisations sociales${nAss > 1 ? ' (chacun)' : ''}</td><td>${eur0(x.cot)}</td></tr>
+        <tr><td>Impôt sur les sociétés (société)</td><td>${eur0(x.is)}</td></tr>
         <tr><td>Dividendes pour vous</td><td>${eur0(x.divGerant)}</td></tr>
         <tr><td>Impôts et prélèvements perso</td><td>${eur0(x.irR + x.impDiv)}</td></tr>
         ${x.garde > 0 ? `<tr><td>Laissé dans la société</td><td>${eur0(x.garde)}</td></tr>` : ''}
         <tr class="net"><td>Net pour vous</td><td>${eur0(x.net)}</td></tr></table></div>`;
-      h += `<div class="carte"><h2>Comparaison</h2>`;
+      h += `<div class="carte"><h2>Comparaison</h2>${nAss > 1 ? `<p class="petit">Calcul pour <b>un</b> associé, en supposant que vous êtes ${nAss} gérants avec la même rémunération et des dividendes selon vos parts.</p>` : ''}`;
       h += carteScen('Répartition conseillée par le calcul', best, true);
       if (s.actuel && Math.abs(s.actuel.R - best.R) > 1000) {
         const gain = best.net - s.actuel.net;
