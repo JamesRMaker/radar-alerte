@@ -150,7 +150,7 @@
     if (part > 0.05 && part < 0.97 && ops.length) h += `<p class="petit">Au rythme actuel, l'exercice finirait autour de <b>${eur0(t.resultat / part)}</b> de résultat.</p>`;
     h += `</div>`;
     if (!D.ops.length) {
-      h += `<div class="carte"><h2>Pour commencer</h2><p class="petit">1. Téléchargez les relevés du compte pro depuis l'appli ou le site de votre banque (PDF, ou CSV si possible), puis touchez « Importer un relevé ». Vous pouvez en choisir plusieurs d'un coup.<br><br>2. Photographiez vos factures au fil de l'eau : l'appli lit le montant et la date, et les rattache toute seule à la bonne ligne du relevé.<br><br>Tout reste sur ce téléphone : l'appli n'a pas accès à internet.</p></div>`;
+      h += `<div class="carte"><h2>Pour commencer</h2><p class="petit">1. Téléchargez les relevés du compte pro depuis l'appli ou le site de votre banque (PDF, CSV, ou images JPG / captures d'écran), puis touchez « Importer un relevé ». Vous pouvez en choisir plusieurs d'un coup.<br><br>2. Photographiez vos factures au fil de l'eau : l'appli lit le montant et la date, et les rattache toute seule à la bonne ligne du relevé.<br><br>Tout reste sur ce téléphone : l'appli n'a pas accès à internet.</p></div>`;
       m.innerHTML = h; liaisonsActions(); return;
     }
     // alertes
@@ -641,9 +641,10 @@
       else ratés.push(f);
     });
     if (!lues.length) {
-      const pdfVide = ratés.some(f => f.pdf && f.pdf.length < 50);
+      const pdfVide = ratés.some(f => f.pdf && f.pdf.length < 50 && !f.image);
+      const image = ratés.some(f => f.image);
       ouvrir(entete('Relevé non reconnu') + `<p>Aucune opération trouvée dans ${ratés.map(f => '« ' + esc(f.nom) + ' »').join(', ')}.</p>
-        <p class="petit">${pdfVide ? 'Ce PDF ne contient pas de texte (c\'est une image scannée) : téléchargez plutôt le relevé depuis l\'espace en ligne de votre banque.' : 'Vérifiez qu\'il s\'agit bien d\'un relevé de compte (PDF, CSV, OFX ou QIF). Si le problème continue, envoyez-moi une capture d\'écran d\'une page du relevé, en masquant les informations personnelles.'}</p><button class="btn plein" data-fermer>OK</button>`);
+        <p class="petit">${image ? 'Image difficile à lire : utilisez de préférence une capture d\'écran du relevé, ou une photo bien à plat, droite, nette et bien éclairée, avec les colonnes Date, Libellé, Débit et Crédit visibles. Choisissez ensemble toutes les pages d\'un même relevé.' : pdfVide ? 'Ce PDF ne contient pas de texte (c\'est une image scannée) : faites une capture d\'écran de chaque page et importez les images.' : 'Vérifiez qu\'il s\'agit bien d\'un relevé de compte (PDF, CSV, OFX ou QIF). Si le problème continue, envoyez-moi une capture d\'écran d\'une page du relevé, en masquant les informations personnelles.'}</p><button class="btn plein" data-fermer>OK</button>`);
       return;
     }
     const rap = L.rapprocher(D.ops, lues);
@@ -671,7 +672,7 @@
     ouvrir(entete('Relevé importé') + `<div class="carte">
       <p><b>${lues.length}</b> opérations lues (du ${dfr(dates[0])} au ${dfr(dates[dates.length - 1])})${liste.length > 1 ? ` dans ${liste.length - ratés.length} relevé${liste.length - ratés.length > 1 ? 's' : ''}` : ''}.</p>
       ${ratés.length ? `<p class="orange">⚠️ Non lu${ratés.length > 1 ? 's' : ''} : ${ratés.map(f => esc(f.nom)).join(', ')}</p>` : ''}
-      <p class="tres-petit">Vérifiez quelques montants par rapport au relevé : la lecture des PDF dépend de la mise en page de chaque banque.</p>
+      <p class="tres-petit">Vérifiez quelques montants par rapport au relevé : la lecture des PDF${liste.some(f => f.image) ? ' et surtout des images' : ''} dépend de la mise en page de chaque banque.</p>
       <p>✅ <b>${nv.length}</b> nouvelles ajoutées${lues.length - nv.length ? `, ${lues.length - nv.length} déjà présentes ignorées` : ''}.</p>
       ${nv.length ? `<p>🏷️ ${nv.filter(o => o.amount < 0).length} dépenses et ${nv.filter(o => o.amount > 0).length} recettes. ${auto} rangées dans une catégorie précise, les autres dans « Autres dépenses » ou « Autres recettes ».</p>` : ''}
       ${rap.corrigees.length ? `<p>↩️ ${rap.corrigees.length} opération${rap.corrigees.length > 1 ? 's' : ''} remise${rap.corrigees.length > 1 ? 's' : ''} dans le sens du relevé (dépense / recette).</p>` : ''}

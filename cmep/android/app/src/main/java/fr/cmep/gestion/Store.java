@@ -129,6 +129,19 @@ class Store {
         }
     }
 
+    static boolean estImage(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[12];
+            int n = in.read(b);
+            if (n < 4) return false;
+            if ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8) return true;                 // JPEG
+            if ((b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return true;  // PNG
+            return n >= 12 && b[0] == 'R' && b[1] == 'I' && b[8] == 'W' && b[9] == 'E';       // WEBP
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Relevé bancaire : on essaie l'UTF-8, sinon l'encodage Windows des vieux exports. */
     String lireTexte(Uri u) throws Exception {
         byte[] b;

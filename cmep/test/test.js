@@ -102,6 +102,14 @@ const pdf3 = motsPDF([
 ]);
 eq('PDF montants signés', L.lireRelevePDF(pdf3, '2026-12-08').map(o => [o.date, o.amount]), [['2026-10-03', -72.31], ['2026-10-04', 250]]);
 
+// relevé photographié / capture d'écran : lettres de 10 de haut, lignes un peu de travers
+const img = motsPDF([
+  [1, 60, [[40, 'Relevé du 01/11/2026 au 30/11/2026']]],
+  [1, 100, [[40, 'Date'], [140, 'Libellé'], [420, 'Débit'], [500, 'Crédit']]],
+  [1, 130, [[40, '02/11'], [140, 'PRLV SEPA URSSAF'], [405, '1 250,00']]],
+  [1, 152, [[40, '03/11'], [140, 'VIR SEPA PAYMED FSE'], [488, '3 412,50']]],
+]).map((m, i) => Object.assign(m, { h: 10, y: m.y + ((i % 3) - 1) * 2.5 }));
+eq('relevé image', L.lireRelevePDF(img, '2026-12-08').map(o => [o.date, o.amount]), [['2026-11-02', -1250], ['2026-11-03', 3412.5]]);
 // --- doublons d'import
 eq('nouvelles', L.nouvelles(r6, r6.concat([{ date: '2026-11-06', label: 'X', amount: -1 }])).length, 1);
 

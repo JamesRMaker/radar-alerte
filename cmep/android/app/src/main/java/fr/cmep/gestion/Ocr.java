@@ -12,7 +12,17 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
+import android.graphics.Rect;
+
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.text.Text;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Lit le texte d'une facture (photo ou PDF), directement sur le téléphone. */
 class Ocr {
@@ -39,6 +49,37 @@ class Ocr {
                 fin.texte("");
             }
         }).start();
+    }
+
+    /**
+     * Relevé bancaire en image (JPG, PNG, capture d'écran) : chaque mot lu avec sa position,
+     * ramenée à une page d'environ 600 de large comme un PDF. À appeler hors du fil principal.
+     */
+    static void motsImage(Context ctx, File f, int page, JSONArray out) throws Exception {
+        if (lecteur == null) lecteur = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        Text t = Tasks.await(lecteur.process(InputImage.fromFilePath(ctx, Uri.fromFile(f))));
+        List<Text.Element> mots = new ArrayList<>();
+        int droite = 1;
+        for (Text.TextBlock b : t.getTextBlocks())
+            for (Text.Line l : b.getLines())
+                for (Text.Element e : l.getElements()) {
+                    Rect r = e.getBoundingBox();
+                    if (r == null) continue;
+                    mots.add(e);
+                    droite = Math.max(droite, r.right);
+                }
+        double echelle = 600.0 / droite;
+        for (Text.Element e : mots) {
+            Rect r = e.getBoundingBox();
+            JSONObject o = new JSONObject();
+            o.put("p", page);
+            o.put("x", Math.round(r.left * echelle * 10) / 10.0);
+            o.put("x2", Math.round(r.right * echelle * 10) / 10.0);
+            o.put("y", Math.round(r.exactCenterY() * echelle * 10) / 10.0);
+            o.put("h", Math.round(r.height() * echelle * 10) / 10.0);
+            o.put("t", e.getText());
+            out.put(o);
+        }
     }
 
     /** Première page du PDF en image (environ 1700 pixels de large, fond blanc). */

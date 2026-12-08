@@ -324,11 +324,14 @@
     const lignes = [];
     let cur = null;
     tri.forEach(m => {
-      if (!cur || m.p !== cur.p || Math.abs(m.y - cur.y) > 2.5) {
-        cur = { p: m.p, y: m.y, mots: [] };
+      // tolérance : 2,5 points pour un PDF ; pour une image lue, un peu moins de la moitié de la hauteur des lettres
+      const tol = Math.max(2.5, (m.h || 0) * 0.6);
+      if (!cur || m.p !== cur.p || Math.abs(m.y - cur.y) > tol) {
+        cur = { p: m.p, y: m.y, mots: [], somme: 0 };
         lignes.push(cur);
       }
       cur.mots.push(m);
+      cur.somme += m.y; cur.y = cur.somme / cur.mots.length;   // hauteur moyenne de la ligne
     });
     // dans chaque ligne : ordre de gauche à droite, et « 1 » + « 250,00 » recollés en « 1 250,00 »
     lignes.forEach(l => {

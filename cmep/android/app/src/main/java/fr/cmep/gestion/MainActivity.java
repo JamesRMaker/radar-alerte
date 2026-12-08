@@ -219,13 +219,25 @@ public class MainActivity extends Activity {
                 js("App.lecture && App.lecture(true, 'Lecture du relevé…')");
                 new Thread(() -> {
                     JSONArray liste = new JSONArray();
+                    // Les images choisies ensemble sont lues comme les pages d'un même relevé
+                    JSONArray motsImages = new JSONArray();
+                    StringBuilder nomsImages = new StringBuilder();
+                    int pages = 0;
                     for (Uri u : uris) {
                         String nom = store.nomDe(u);
+                        String type = getContentResolver().getType(u);
                         try {
                             JSONObject o = new JSONObject();
                             o.put("nom", nom);
                             File f = store.copierCache(u);
                             if (Store.estPdf(f)) o.put("pdf", PdfMots.extraire(this, f));
+                            else if ((type != null && type.startsWith("image/")) || Store.estImage(f)) {
+                                Ocr.motsImage(this, f, ++pages, motsImages);
+                                if (nomsImages.length() > 0) nomsImages.append(", ");
+                                nomsImages.append(nom);
+                                f.delete();
+                                continue;
+                            }
                             else o.put("texte", store.lireTexte(Uri.fromFile(f)));
                             f.delete();
                             liste.put(o);
@@ -237,6 +249,15 @@ public class MainActivity extends Activity {
                                 liste.put(o);
                             } catch (Exception ignored) { }
                         }
+                    }
+                    if (pages > 0) {
+                        try {
+                            JSONObject o = new JSONObject();
+                            o.put("nom", nomsImages.toString());
+                            o.put("pdf", motsImages.toString());
+                            o.put("image", true);
+                            liste.put(o);
+                        } catch (Exception ignored) { }
                     }
                     js("App.onReleves(" + liste + ")");
                 }).start();
