@@ -30,41 +30,18 @@
     // plus d'opérations « à classer » : une sortie est une dépense, une entrée une recette
     D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; });
     reclasserSociete();
-    migrationSens();
   }
-  /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles) appliquées aux lignes déjà là. */
+  /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
-    if ((D.version || 1) >= 2) return;
+    if ((D.version || 1) >= 4) return;
     let n = 0;
     D.ops.forEach(o => {
       if (o.manuel) return;
       const c = L.categorieSociete(o.label, o.amount);
       if (c && c !== o.cat) { o.cat = c; n++; }
     });
-    D.version = 2;
-  }
-  function corrigerSens() {
-    D.sens = D.sens || {};
-    let n = 0;
-    D.ops.forEach(o => {
-      if (o.manuel || o.sensManuel) return;
-      const voulu = sensAppris(o.label) || (L.recetteForcee(o.label) ? 'rec' : null);
-      if (voulu === 'rec' && o.amount < 0 || voulu === 'dep' && o.amount > 0) {
-        o.amount = -o.amount;
-        o.cat = L.categoriser(o.label, o.amount, D.regles);
-        n++;
-      }
-    });
-    return n;
-  }
-  function sensAppris(libelle) { const k = L.cle(libelle); return k && D.sens && D.sens[k] || null; }
-  function migrationSens() {
-    if ((D.version || 1) >= 3) return;
-    const n = corrigerSens();
-    D.version = 3;
-    enregistrer();
-    if (n) setTimeout(() => bulle(n + ' virement' + (n > 1 ? 's' : '') + ' (FSE / Paymed / SELARL) remis en recettes', 5000), 900);
-    if (n) { enregistrer(); setTimeout(() => bulle(n + ' opération' + (n > 1 ? 's' : '') + ' reclassée' + (n > 1 ? 's' : '') + ' dans les nouvelles catégories', 4500), 600); }
+    D.version = 4;
+    if (n) { enregistrer(); setTimeout(() => bulle(n + ' opération' + (n > 1 ? 's' : '') + ' reclassée' + (n > 1 ? 's' : ''), 4500), 600); }
   }
   let minuteur = null;
   function enregistrer() {
@@ -132,7 +109,7 @@
       f => { f.querySelector('#cOui').onclick = () => { pile.length = 0; fermer(); oui(); }; });
   }
   function optionsCategories(sel) {
-    const groupes = [['Recettes', 'rec'], ['Dépenses', 'dep'], ['Recette ou dépense', 'auto']];
+    const groupes = [['Recettes', 'rec'], ['Dépenses', 'dep'], ['Trésorerie (ni dépense ni recette)', 'neutre']];
     return groupes.map(([g, t]) => {
       const opts = L.CATS.filter(c => c.type === t && c.id !== 'aclasser').map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`).join('');
       return `<optgroup label="${g}">${opts}</optgroup>`;
@@ -169,7 +146,7 @@
     h += `<div class="carte"><h2>${libExercice(exercice)}</h2><div class="chiffres">
       <div class="chiffre"><div class="lib">Recettes</div><div class="val vert">${eur0(t.rec)}</div></div>
       <div class="chiffre"><div class="lib">Dépenses</div><div class="val rouge">${eur0(t.dep)}</div></div>
-      <div class="chiffre large"><div class="lib">Résultat (recettes − dépenses)</div><div class="val">${eur0(t.resultat)}</div></div></div>`;
+      <div class="chiffre large"><div class="lib">Résultat (recettes − dépenses, hors virements entre comptes)</div><div class="val">${eur0(t.resultat)}</div></div></div>`;
     if (part > 0.05 && part < 0.97 && ops.length) h += `<p class="petit">Au rythme actuel, l'exercice finirait autour de <b>${eur0(t.resultat / part)}</b> de résultat.</p>`;
     h += `</div>`;
     if (!D.ops.length) {
@@ -253,7 +230,7 @@
       const mo = o.date.slice(0, 7);
       if (mo !== moisCourant) {
         moisCourant = mo;
-        const tot = liste.filter(x => x.date.slice(0, 7) === mo).reduce((s, x) => s + x.amount, 0);
+        const tot = liste.filter(x => x.date.slice(0, 7) === mo && L.typeOp(x) !== 'neutre').reduce((s, x) => s + x.amount, 0);
         blocs.push(`<div class="groupe-mois"><span>${NOMS_MOIS[+mo.slice(5) - 1]} ${mo.slice(0, 4)}</span><span>${eur0(tot)}</span></div>`);
       }
       total += o.amount;
@@ -272,12 +249,13 @@
     $('#ajout').onclick = () => feuilleOp(null);
     const p = $('#plus'); if (p) p.onclick = () => { limite += 300; vOperations(m); };
   }
+  function plusieursComptes() { return new Set(D.ops.map(o => o.compte).filter(Boolean)).size > 1; }
   function ligneOp(o) {
     const c = cat(o.cat), t = L.typeOp(o);
     const piece = (o.docs && o.docs.length) ? '📎 ' : '';
-    const couleur = o.amount > 0 ? 'vert' : '';
+    const couleur = t === 'neutre' ? 'petit' : (o.amount > 0 ? 'vert' : '');
     return `<button class="op" data-op="${o.id}"><div class="ic">${c.ico}</div><div class="mil"><div class="lib">${esc(o.label)}</div>
-      <div class="sous">${piece}${dfr(o.date)} · ${esc(c.label)}</div></div><div class="mt ${couleur}">${o.amount > 0 ? '+' : ''}${eur(o.amount)}</div></button>`;
+      <div class="sous">${piece}${dfr(o.date)}${o.compte && plusieursComptes() ? ' · …' + esc(o.compte.slice(-4)) : ''} · ${esc(c.label)}</div></div><div class="mt ${couleur}">${o.amount > 0 ? '+' : ''}${eur(o.amount)}</div></button>`;
   }
 
   function feuilleOp(id, opts) {
@@ -289,10 +267,10 @@
     const catAvant = o.cat;
     const docs = (o.docs || []).map(docParId).filter(Boolean);
     const h = entete(nouveau ? 'Nouvelle opération' : 'Opération') + `
-      <div class="bascule"><button data-s="dep" class="${sens === 'dep' ? 'actif' : ''}">Dépense</button><button data-s="rec" class="${sens === 'rec' ? 'actif' : ''}">Recette</button></div>
-      <div id="sensSim"></div>
-      <div class="deux"><label class="champ">Date<input type="date" id="fDate" value="${o.date}"></label>
-      <label class="champ">Montant (€)<input id="fMt" inputmode="decimal" value="${o.amount ? Math.abs(o.amount).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></label></div>
+      ${o.src === 'releve' ? `<p class="petit">🏦 ${o.amount > 0 ? 'Entrée' : 'Sortie'} d'argent lue sur le relevé${o.compte ? ' (compte …' + esc(o.compte.slice(-4)) + ')' : ''} : le sens, la date et le montant viennent de la banque.</p>` :
+      `<div class="bascule"><button data-s="dep" class="${sens === 'dep' ? 'actif' : ''}">Dépense</button><button data-s="rec" class="${sens === 'rec' ? 'actif' : ''}">Recette</button></div>`}
+      <div class="deux"><label class="champ">Date<input type="date" id="fDate" value="${o.date}" ${o.src === 'releve' ? 'disabled' : ''}></label>
+      <label class="champ">Montant (€)<input id="fMt" inputmode="decimal" value="${o.amount ? Math.abs(o.amount).toFixed(2).replace('.', ',') : ''}" placeholder="0,00" ${o.src === 'releve' ? 'disabled' : ''}></label></div>
       <label class="champ">Libellé<input id="fLib" value="${esc(o.label)}" placeholder="Ex. : Pharmacie du centre – gants"></label>
       <label class="champ">Catégorie<select id="fCat">${optionsCategories(o.cat)}</select></label>
       <div id="similaires"></div>
@@ -308,9 +286,6 @@
         // la catégorie suit le sens (dépense / recette)
         const sel = f.querySelector('#fCat'), c = L.CAT[sel.value];
         if (c && c.type !== 'auto' && c.type !== sens) sel.value = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
-        const k = L.cle(f.querySelector('#fLib').value);
-        const n = k ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && (sens === 'rec' ? x.amount < 0 : x.amount > 0)).length : 0;
-        f.querySelector('#sensSim').innerHTML = (!nouveau && sens !== sensAvant && k) ? `<label class="case"><input type="checkbox" id="fSens" checked><span>Se souvenir : « ${esc(k)} » est toujours une ${sens === 'rec' ? 'recette' : 'dépense'}${n ? (n > 1 ? ` (et corriger les ${n} autres opérations semblables)` : ` (et corriger l'autre opération semblable)`) : ''}</span></label>` : '';
       });
       const majSim = () => {
         const c = f.querySelector('#fCat').value;
@@ -334,17 +309,6 @@
         lire();
         if (!o.amount) { bulle('Indiquez un montant'); return false; }
         if (o.cat !== catAvant) o.manuel = true;   // choix de l'utilisateur : jamais reclassé automatiquement
-        if (sens !== sensAvant) o.sensManuel = true;
-        const fs = f.querySelector('#fSens');
-        if (fs && fs.checked) {
-          const k = L.cle(o.label);
-          D.sens = D.sens || {};
-          D.sens[k] = sens;
-          D.ops.forEach(x => {
-            if (x.id === o.id || L.cle(x.label) !== k) return;
-            if (sens === 'rec' ? x.amount < 0 : x.amount > 0) { x.amount = -x.amount; x.cat = L.categoriser(x.label, x.amount, D.regles); x.sensManuel = true; }
-          });
-        }
         const i = D.ops.findIndex(x => x.id === o.id);
         if (i >= 0) D.ops[i] = o; else D.ops.push(o);
         const ap = f.querySelector('#fApprendre');
@@ -667,8 +631,11 @@
     (liste || []).forEach(f => {
       let ops = [];
       try {
-        if (f.pdf) ops = L.lireRelevePDF(JSON.parse(f.pdf), auj());
+        let texte = f.texte || '';
+        if (f.pdf) { const mots = JSON.parse(f.pdf); ops = L.lireRelevePDF(mots, auj()); texte = mots.map(m => m.t).join(' '); }
         else if (f.texte) ops = L.lireReleve(f.nom, f.texte);
+        const compte = L.compteDe(texte);
+        if (compte) ops.forEach(o => { o.compte = compte; });
       } catch (e) { ops = []; }
       if (ops.length) lues = lues.concat(ops);
       else ratés.push(f);
@@ -679,16 +646,18 @@
         <p class="petit">${pdfVide ? 'Ce PDF ne contient pas de texte (c\'est une image scannée) : téléchargez plutôt le relevé depuis l\'espace en ligne de votre banque.' : 'Vérifiez qu\'il s\'agit bien d\'un relevé de compte (PDF, CSV, OFX ou QIF). Si le problème continue, envoyez-moi une capture d\'écran d\'une page du relevé, en masquant les informations personnelles.'}</p><button class="btn plein" data-fermer>OK</button>`);
       return;
     }
-    const nv = L.nouvelles(D.ops, lues);
+    const rap = L.rapprocher(D.ops, lues);
+    const nv = rap.nouvelles;
     let auto = 0;
     nv.forEach(o => {
-      const voulu = sensAppris(o.label) || (L.recetteForcee(o.label) ? 'rec' : null);
-      if (voulu === 'rec' && o.amount < 0 || voulu === 'dep' && o.amount > 0) o.amount = -o.amount;
       o.id = uid(); o.docs = []; o.note = ''; o.src = 'releve';
       o.cat = L.categoriser(o.label, o.amount, D.regles);
       if (o.cat !== 'divers_dep' && o.cat !== 'autre_rec') auto++;
       D.ops.push(o);
     });
+    // virements entre deux comptes de la société (relevés de plusieurs comptes)
+    const paires = L.virementsInternes(D.ops);
+    paires.forEach(([x, y]) => { x.cat = 'virement'; y.cat = 'virement'; });
     // factures déjà photographiées qui correspondent à une nouvelle ligne
     let lies = 0;
     D.docs.filter(d => !opDuDoc(d.id) && d.fac && d.fac.amount).forEach(d => {
@@ -705,6 +674,8 @@
       <p class="tres-petit">Vérifiez quelques montants par rapport au relevé : la lecture des PDF dépend de la mise en page de chaque banque.</p>
       <p>✅ <b>${nv.length}</b> nouvelles ajoutées${lues.length - nv.length ? `, ${lues.length - nv.length} déjà présentes ignorées` : ''}.</p>
       ${nv.length ? `<p>🏷️ ${nv.filter(o => o.amount < 0).length} dépenses et ${nv.filter(o => o.amount > 0).length} recettes. ${auto} rangées dans une catégorie précise, les autres dans « Autres dépenses » ou « Autres recettes ».</p>` : ''}
+      ${rap.corrigees.length ? `<p>↩️ ${rap.corrigees.length} opération${rap.corrigees.length > 1 ? 's' : ''} remise${rap.corrigees.length > 1 ? 's' : ''} dans le sens du relevé (dépense / recette).</p>` : ''}
+      ${paires.length ? `<p>↔️ ${paires.length} virement${paires.length > 1 ? 's' : ''} entre vos comptes repéré${paires.length > 1 ? 's' : ''} (ni dépense ni recette).</p>` : ''}
       ${lies ? `<p>📎 ${lies} facture${lies > 1 ? 's' : ''} déjà photographiée${lies > 1 ? 's' : ''} rattachée${lies > 1 ? 's' : ''}.</p>` : ''}</div>
 
       <button class="btn clair plein" data-fermer>Fermer</button>`, f => {
@@ -903,7 +874,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); migrationSens(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));

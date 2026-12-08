@@ -185,7 +185,18 @@ eq('catégories société', [
   L.categoriser('PRLV SEPA MACSF RCP', -300),
   L.categoriser('VIR MGEN TIERS PAYANT', 250),
 ], ['redevance_mea', 'hellodoc_rec', 'formation_rec', 'mutuelle', 'assur', 'hon_caisse']);
-eq('recettes FSE / Paymed / SELARL', ['VIR SEPA PAYMED FSE LOT 1245', 'VIR SELARL GROUPE CMEP', 'VIREMENT SELARL PAYMED', 'PRLV SEPA PAYMED ABONNEMENT', 'VIR REMUNERATION GERANT SELARL', 'CB AMAZON'].map(L.recetteForcee), [true, true, true, false, false, false]);
+eq('virements SELARL = trésorerie', ['VIR SELARL GROUPE CMEP', 'VIR SEPA PAYMED FSE LOT 1245', 'VIR REMUNERATION GERANT SELARL'].map(x => L.categoriser(x, -1000)), ['virement', 'divers_dep', 'remu']);
+eq('virement neutre', [L.typeOp({ cat: 'virement', amount: -5 }), L.totaux([{ date: '2026-01-01', cat: 'virement', amount: -500 }, { date: '2026-01-02', cat: 'hon_pat', amount: 100 }]).resultat], ['neutre', 100]);
+// le relevé fait foi : une opération déjà là avec le sens inverse est remise dans le bon sens
+const exist = [{ date: '2026-11-03', label: 'VIR SELARL CMEP', amount: 800 }];
+const rp = L.rapprocher(exist, [{ date: '2026-11-03', label: 'VIR SELARL CMEP', amount: -800 }, { date: '2026-11-04', label: 'REMISE CB', amount: 50 }]);
+eq('rapprocher', [exist[0].amount, rp.corrigees.length, rp.nouvelles.length], [-800, 1, 1]);
+// mêmes remises CB sur deux comptes : pas des doublons
+eq('deux comptes', L.nouvelles([{ date: '2026-11-04', label: 'REMISE CB', amount: 50, compte: 'A' }], [{ date: '2026-11-04', label: 'REMISE CB', amount: 50, compte: 'B' }, { date: '2026-11-04', label: 'REMISE CB', amount: 50, compte: 'A' }]).length, 1);
+eq('recettes identiques gardées', L.nouvelles([], [{ date: '2026-11-04', label: 'REMISE CB', amount: 50 }, { date: '2026-11-04', label: 'REMISE CB', amount: 50 }]).length, 2);
+eq('compte IBAN', [L.compteDe('IBAN : FR76 3006 6100 4100 0105 4300 142 BIC CMCIFRPP'), L.compteDe('Compte n° 00010543001 SELARL')], ['FR7630066100410001054300142', '00010543001']);
+const vi = L.virementsInternes([{ id: 1, date: '2026-11-03', label: 'VIR SELARL', amount: -800, compte: 'A' }, { id: 2, date: '2026-11-04', label: 'VIR RECU', amount: 800, compte: 'B' }, { id: 3, date: '2026-11-04', label: 'X', amount: 800, compte: 'A' }]);
+eq('virements internes', vi.map(([a, b]) => [a.id, b.id]), [[1, 2]]);
 eq('catégorie Paymed', L.categoriser('VIR SEPA PAYMED FSE', 1500), 'hon_caisse');
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

@@ -4,8 +4,8 @@
   'use strict';
 
   // ------------------------------------------------------------------ catégories
-  // type : dep (dépense), rec (recette), auto (les deux). Une sortie d'argent est toujours une dépense,
-  // une entrée toujours une recette : la catégorie ne sert qu'au détail.
+  // type : dep (dépense), rec (recette), neutre (mouvement de trésorerie). Le sens (sortie / entrée) vient
+  // toujours du relevé bancaire, qui fait foi : la catégorie ne sert qu'à classer la nature de l'opération.
   const CATS = [
     { id: 'aclasser', label: 'À classer', type: 'auto', ico: '❔' },
     { id: 'hon_caisse', label: 'Honoraires CPAM & complémentaires (tiers payant)', type: 'rec', ico: '🏥' },
@@ -39,7 +39,7 @@
     { id: 'emprunt', label: "Remboursement d'emprunt", type: 'dep', ico: '🏛️' },
     { id: 'is', label: 'Impôt sur les sociétés', type: 'dep', ico: '🏛️' },
     { id: 'dividendes', label: 'Dividendes versés', type: 'dep', ico: '💶' },
-    { id: 'virement', label: 'Virements entre comptes & apports', type: 'auto', ico: '↔️' },
+    { id: 'virement', label: 'Virements entre comptes (trésorerie)', type: 'neutre', ico: '↔️' },
   ];
   const CAT = {};
   CATS.forEach(c => { CAT[c.id] = c; });
@@ -55,20 +55,16 @@
   const REGLES_SOCIETE_DEP = [
     ['mutuelle', ['MUTUELLE', 'MUTUALITE', 'MUTUELLES', 'HARMONIE', 'MGEN', 'MNH', 'ALAN', 'MALAKOFF HUMANIS', 'AG2R', 'SWISSLIFE SANTE', 'SWISS LIFE SANTE', 'COMPLEMENTAIRE SANTE', 'APRIL SANTE']],
   ];
-  /**
-   * Lignes qui sont toujours des recettes, quel que soit le sens lu sur le relevé :
-   * les virements des FSE (feuilles de soins électroniques) passés par Paymed, et les virements « SELARL ».
-   */
-  function recetteForcee(libelle) {
+  /** Virement « SELARL » (hors Paymed / FSE) : mouvement de trésorerie entre les comptes de la société. */
+  function virementSelarl(libelle) {
     const L = mots(libelle);
-    if (/ (PRLV|PRELEVEMENT|PRELEV|COMMISSION|FRAIS|ABONNEMENT|COTISATION|COTIS|FACTURE|CB|CARTE) /.test(L)) return false;
-    if (/ (REMUNERATION|GERANT|GERANCE|DIVIDENDE|DIVIDENDES|SALAIRE|PAIE|APPORT|REMBOURSEMENT) /.test(L)) return false;
-    if (/ PAYMED | FSE /.test(L)) return true;
+    if (/ (PAYMED|FSE|PRLV|PRELEVEMENT|CB|CARTE|REMUNERATION|GERANT|GERANCE|DIVIDENDE|DIVIDENDES|SALAIRE) /.test(L)) return false;
     return / (VIR|VIREMENT|VIRT) /.test(L) && / SELARL /.test(L);
   }
 
   /** Catégorie donnée par les règles de la société seulement (sert aussi à reclasser l'existant). */
   function categorieSociete(libelle, montant) {
+    if (virementSelarl(libelle)) return 'virement';
     const L = mots(libelle);
     for (const [cat, liste] of (montant > 0 ? REGLES_SOCIETE_REC : REGLES_SOCIETE_DEP)) {
       for (const m of liste) if (L.includes(motsRegle(m))) return cat;
@@ -83,7 +79,7 @@
     ['cotis', ['URSSAF', 'CARMF', 'CIPAV', 'CARPIMKO', 'CAISSE AUTONOME DE RETRAITE', 'SSI ', 'SECURITE SOCIALE DES INDEP']],
     ['pro', ['ORDRE DES MEDECINS', 'CNOM', 'CDOM', 'CONSEIL DEPARTEMENTAL DE L ORDRE', 'MG FRANCE', 'CSMF', 'SYNDICAT']],
     ['emprunt', ['ECHEANCE PRET', 'ECH PRET', 'ECH.PRET', 'ECHEANCE CREDIT', 'REMBOURSEMENT PRET', 'REMB PRET', 'ECHEANCE EMPRUNT']],
-    ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'APPORT EN COMPTE', 'COMPTE COURANT ASSOCIE', 'VIR CPTE A CPTE', 'VIREMENT DE COMPTE A COMPTE', 'LIVRET', 'COMPTE A TERME', 'EPARGNE']],
+    ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'VIR CPTE A CPTE', 'VIREMENT DE COMPTE A COMPTE', 'COMPTE A COMPTE', 'LIVRET', 'COMPTE A TERME', 'EPARGNE', 'PLACEMENT']],
     ['taxes', ['DGFIP', 'CFE', 'COTISATION FONCIERE', 'TAXE FONCIERE', 'IMPOTS.GOUV', 'TRESOR PUBLIC', 'FINANCES PUBLIQUES']],
     ['loyer', ['LOYER', 'SCI ', 'FONCIA', 'NEXITY', 'CHARGES LOCATIVES', 'SYNDIC', 'CITYA', 'ORPI']],
     ['energie', ['EDF', 'ENGIE', 'VEOLIA', 'SUEZ', 'EKWATEUR', 'EAU DE PARIS', 'ENI GAS', 'TOTALENERGIES ELEC', 'TOTAL ENERGIES ELEC', 'GRDF', 'ENEDIS']],
@@ -105,7 +101,7 @@
     ['retro_rec', ['RETROCESSION', 'REMPLACANT']],
     ['hon_caisse', ['CPAM', 'C.P.A.M', 'CAISSE PRIMAIRE', 'AMELI', 'ASSURANCE MALADIE', 'MSA', 'CNMSS', 'MGEN', 'HARMONIE', 'MUTUELLE', 'ALMERYS', 'VIAMEDIS', 'SP SANTE', 'SANTECLAIR', 'ISANTE', 'TIERS PAYANT', 'NOEMIE', 'MNH', 'ENIM', 'CAMIEG', 'CPRP', 'MUTUALITE', 'GROUPAMA', 'AG2R', 'MALAKOFF', 'AXA', 'SWISSLIFE', 'ALLIANZ', 'GENERALI']],
     ['hon_pat', ['REMISE CB', 'REM CB', 'REMISE CARTE', 'SUMUP', 'STRIPE', 'PAYPLUG', 'LYRA', 'SYSTEMPAY', 'REMISE CHEQUE', 'REM CHQ', 'REMISE CHQ', 'REMISE DE CHEQUE', 'DOCTOLIB', 'MAIIA', 'ESPECES', 'VERSEMENT']],
-    ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'APPORT', 'COMPTE COURANT', 'VIR CPTE A CPTE', 'LIVRET', 'EPARGNE', 'DEBLOCAGE PRET', 'DEBLOCAGE CREDIT']],
+    ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'VIR CPTE A CPTE', 'COMPTE A COMPTE', 'LIVRET', 'EPARGNE', 'COMPTE A TERME', 'PLACEMENT']],
   ];
 
   function sansAccents(s) {
@@ -441,19 +437,67 @@
     return ops;
   }
 
-  function signature(o) { return o.date + '|' + o.amount.toFixed(2) + '|' + cle(o.label); }
+  function signature(o, avecCompte) { return o.date + '|' + o.amount.toFixed(2) + '|' + cle(o.label) + (avecCompte ? '|' + (o.compte || '') : ''); }
 
-  /** Garde seulement les opérations nouvelles (une même opération importée deux fois est ignorée). */
+  /**
+   * Garde seulement les opérations nouvelles (un même relevé importé deux fois est ignoré).
+   * Deux opérations identiques sur deux comptes différents restent bien deux opérations.
+   */
   function nouvelles(existantes, lues) {
-    const compte = {};
-    existantes.forEach(o => { const s = signature(o); compte[s] = (compte[s] || 0) + 1; });
+    const avec = {}, sans = {};
+    existantes.forEach(o => {
+      if (o.compte) { const s = signature(o, true); avec[s] = (avec[s] || 0) + 1; }
+      else { const s = signature(o); sans[s] = (sans[s] || 0) + 1; }
+    });
     const out = [];
     lues.forEach(o => {
-      const s = signature(o);
-      if (compte[s] > 0) compte[s]--;
-      else out.push(o);
+      const s1 = signature(o, true), s2 = signature(o);
+      if (o.compte && avec[s1] > 0) avec[s1]--;
+      else if (sans[s2] > 0) sans[s2]--;
+      else if (!o.compte && Object.keys(avec).some(k => k.startsWith(s2 + '|') && avec[k] > 0)) {
+        const k = Object.keys(avec).find(k => k.startsWith(s2 + '|') && avec[k] > 0); avec[k]--;
+      } else out.push(o);
     });
     return out;
+  }
+
+  /**
+   * Compare un relevé à ce qui est déjà enregistré. Le relevé fait foi : si une opération existe déjà
+   * avec le même libellé, la même date et le même montant mais le sens inverse, son sens est remis comme sur le relevé.
+   */
+  function rapprocher(existantes, lues) {
+    const nv = nouvelles(existantes, lues);
+    const corrigees = [];
+    const restantes = [];
+    nv.forEach(o => {
+      const k = cle(o.label);
+      const x = existantes.find(e => e.date === o.date && Math.abs(e.amount + o.amount) < 0.005 && cle(e.label) === k && !corrigees.includes(e));
+      if (x) { x.amount = o.amount; corrigees.push(x); } else restantes.push(o);
+    });
+    return { nouvelles: restantes, corrigees };
+  }
+
+  /** Numéro de compte d'un relevé (IBAN ou « compte n° »), pour reconnaître les virements entre comptes. */
+  function compteDe(texte) {
+    const t = sansAccents(String(texte || '')).toUpperCase();
+    let m = t.match(/FR\s?\d{2}(?:\s?[0-9A-Z]{4}){5}\s?[0-9A-Z]{1,3}/);
+    if (m) return m[0].replace(/\s/g, '');
+    m = t.match(/(?:COMPTE|CPTE|N° DE COMPTE|NUMERO DE COMPTE)[^0-9]{0,20}((?:\d[\s.]?){8,23})/);
+    if (m) return m[1].replace(/[\s.]/g, '');
+    return null;
+  }
+
+  /** Virements entre deux comptes de la société : même montant, sens inverse, à 4 jours d'écart au plus. */
+  function virementsInternes(ops) {
+    const candidats = ops.filter(o => o.compte && !o.manuel && o.cat !== 'virement');
+    const sorties = candidats.filter(o => o.amount < 0), entrees = candidats.filter(o => o.amount > 0);
+    const pris = new Set(), paires = [];
+    sorties.forEach(s => {
+      const e = entrees.find(x => !pris.has(x) && x.compte !== s.compte && Math.abs(x.amount + s.amount) < 0.005 &&
+        Math.abs(Date.parse(x.date) - Date.parse(s.date)) <= 4 * 864e5);
+      if (e) { pris.add(e); paires.push([s, e]); }
+    });
+    return paires;
   }
 
   // ------------------------------------------------------------------ factures (texte lu sur la photo)
@@ -558,7 +602,10 @@
     return [(annee - 1) + '-' + pad(debut) + '-01', fin.toISOString().slice(0, 10)];
   }
 
-  function typeOp(o) { return o.amount > 0 ? 'rec' : 'dep'; }
+  function typeOp(o) {
+    if (o.cat === 'virement') return 'neutre';   // virement entre comptes : ni dépense ni recette
+    return o.amount > 0 ? 'rec' : 'dep';
+  }
 
   function totaux(ops) {
     let rec = 0, dep = 0;
@@ -758,7 +805,7 @@
         fichiers.push({ file: d.file, name: nom });
       });
       const t = typeOp(o);
-      const nature = t === 'rec' ? 'Recette' : 'Dépense';
+      const nature = t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
       const dt = o.date.split('-').reverse().join('/');
       lignes.push([dt, o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
     });
@@ -766,7 +813,7 @@
   }
 
   const API = {
-    CATS, CAT, cle, categoriser, categorieSociete, recetteForcee, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
