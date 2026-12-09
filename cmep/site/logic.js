@@ -1108,6 +1108,8 @@
    */
   function lireComptesAnnuels(mots) {
     if (!mots || !mots.length) return null;
+    // liasse fiscale (formulaires 2065, 2050…, 2033…) : cases numérotées, on ne la lit pas comme une plaquette
+    if (mots.some(m => /^N°\s?20(3[3-9]|5\d|6[5-9])\b/.test(m.t))) return null;
     // lignes : même page, même hauteur
     const tri = mots.slice().sort((a, b) => a.p - b.p || a.y - b.y || a.x - b.x);
     const lignes = [];

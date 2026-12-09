@@ -934,7 +934,7 @@
     const fac = L.lireFacture(texte, auj());
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 20000), fac, dossier: lot.dossier, lot: info.zip || '' };
     D.docs.push(d);
-    if (comptesAnnuels(d, info)) { lot.comptes = (lot.comptes || 0) + 1; enregistrer(); return; }
+    if (comptesAnnuels(d, info)) { if (d.comptes) lot.comptes = (lot.comptes || 0) + 1; enregistrer(); return; }
     if (lot.dossier === 'facture') {
       const c = L.correspondances(D.ops, fac);
       if (c.length === 1 && fac.date) { rattacher(d.id, c[0].id); lot.lies++; }
@@ -984,7 +984,13 @@
   /** Plaquette / comptes annuels de l'expert-comptable : rangés dans Administratif, chiffres repris pour l'évolution. */
   function comptesAnnuels(d, info) {
     const c = info && info.mots ? L.lireComptesAnnuels(info.mots) : null;
-    if (!c) return false;
+    if (!c) {
+      // liasse fiscale : rangée dans Administratif, sans reprise des chiffres (la plaquette suffit)
+      const m = /N°\s?20(65|33|35)\b/.test(info && info.text || '') && (info.text.match(/clos le \d{2}\/\d{2}\/(\d{4})/) || []);
+      if (!m) return false;
+      d.dossier = 'admin'; d.titre = 'Liasse fiscale' + (m[1] ? ' ' + m[1] : ''); delete d.fac;
+      return true;
+    }
     d.comptes = c; d.dossier = 'admin'; d.dateDoc = c.fin;
     d.titre = 'Comptes annuels ' + c.fin.slice(0, 4);
     delete d.fac;
@@ -998,7 +1004,9 @@
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 20000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
     D.docs.push(d);
     if (comptesAnnuels(d, info)) {
-      enregistrer(); pile.length = 0; fermer(); aller('accueil');
+      enregistrer(); pile.length = 0; fermer();
+      if (!d.comptes) { filtreDocs = 'admin'; aller('documents'); bulle(d.titre + ' rangée dans Administratif'); return; }
+      aller('accueil');
       bulle(`📈 ${d.titre} repris : chiffre d'affaires ${eur0(d.comptes.n.ca)}, résultat ${eur0(d.comptes.n.resultat || 0)}`, 5000);
       return;
     }
