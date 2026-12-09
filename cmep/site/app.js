@@ -32,6 +32,7 @@
     reclasserSociete();
     reclasserMebrouk();
     corrigerRemises();
+    alignerTout();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -58,6 +59,20 @@
     D.version = 8;
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' opération' + (n > 1 ? 's' : '') + ' mal lue' + (n > 1 ? 's' : '') + ' remise' + (n > 1 ? 's' : '') + ' en recettes (remises, Dr Mebrouk)', 4500), 1800);
+  }
+  /** Rangée dans une catégorie de recettes, une ligne lue en sortie est en fait une entrée (relevé mal lu). */
+  function alignerSurCategorie(o) {
+    const c = L.CAT[o.cat];
+    if (c && c.type === 'rec' && o.amount < 0) { o.amount = -o.amount; o.sensCorrige = !o.sensCorrige; return true; }
+    return false;
+  }
+  function alignerTout() {
+    if ((D.version || 1) >= 9) return;
+    let n = 0;
+    D.ops.forEach(o => { if (alignerSurCategorie(o)) n++; });
+    D.version = 9;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' opération' + (n > 1 ? 's' : '') + ' rangée' + (n > 1 ? 's' : '') + ' en recettes mais lue' + (n > 1 ? 's' : '') + ' en sortie : remise' + (n > 1 ? 's' : '') + ' en recettes', 5000), 2400);
   }
   function reclasserMebrouk() {
     if ((D.version || 1) >= 5) return;
@@ -205,7 +220,7 @@
     ops.forEach(o => { if (L.typeOp(o) === 'dep') parPoste[o.cat] = (parPoste[o.cat] || 0) - o.amount; });
     const postes = Object.entries(parPoste).filter(([c, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const parSource = {};
-    ops.forEach(o => { if (o.amount > 0) parSource[o.cat] = (parSource[o.cat] || 0) + o.amount; });
+    ops.forEach(o => { if (L.typeOp(o) === 'rec') parSource[o.cat] = (parSource[o.cat] || 0) + o.amount; });
     const sources = Object.entries(parSource).sort((a, b) => b[1] - a[1]);
     if (sources.length) {
       h += `<div class="carte"><h2>D'où vient l'argent</h2>${sources.map(([c, v]) => `<button class="cat-ligne" data-cat="${c}" style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b class="vert">${eur0(v)}</b></div><div class="jauge"><div style="width:${Math.max(2, v / t.rec * 100)}%;background:#22C55E"></div></div></button>`).join('')}</div>`;
@@ -338,14 +353,16 @@
         lire();
         if (!o.amount) { bulle('Indiquez un montant'); return false; }
         if (o.cat !== catAvant) o.manuel = true;   // choix de l'utilisateur : jamais reclassé automatiquement
+        let alignees = alignerSurCategorie(o) ? 1 : 0;
         const i = D.ops.findIndex(x => x.id === o.id);
         if (i >= 0) D.ops[i] = o; else D.ops.push(o);
         const ap = f.querySelector('#fApprendre');
         if (ap && ap.checked) {
           const k = L.cle(o.label);
           D.regles[k] = o.cat;
-          D.ops.forEach(x => { if (L.cle(x.label) === k) { x.cat = o.cat; x.manuel = true; } });
+          D.ops.forEach(x => { if (L.cle(x.label) === k) { x.cat = o.cat; x.manuel = true; if (x !== o && alignerSurCategorie(x)) alignees++; } });
         }
+        if (alignees) setTimeout(() => bulle(alignees + ' ligne' + (alignees > 1 ? 's' : '') + ' passée' + (alignees > 1 ? 's' : '') + ' en recettes (catégorie de recettes)', 4000), 300);
         enregistrer();
         return true;
       };
@@ -697,6 +714,7 @@
     nv.forEach(o => {
       o.id = uid(); o.docs = []; o.note = ''; o.src = 'releve';
       o.cat = L.categoriser(o.label, o.amount, D.regles);
+      alignerSurCategorie(o);
       if (o.cat !== 'divers_dep' && o.cat !== 'autre_rec') auto++;
       D.ops.push(o);
     });
@@ -921,7 +939,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));
