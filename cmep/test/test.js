@@ -217,5 +217,6 @@ eq('trésorerie reçue Groupe CMEP', [L.categoriser('VIR GROUPE CMEP', 5000), L.
 eq('trésorerie reçue = recette en compta', L.typeOp({ cat: 'treso_rec', amount: 5000 }), 'rec');
 eq('Modjo', [L.categoriser('PRLV SEPA MODJO', -89), L.categoriser('CB MODJO SEANCE', -40)], ['postures', 'postures']);
 eq('ANCV', [L.categoriser('PRLV ANCV CHEQUES VACANCES', -500), L.categoriser('ANCV E-CHEQUE-VACANCES', -300)], ['ancv', 'ancv']);
+eq('Poste & bureau', ['CB LA POSTE 12/11', 'CB BUREAU VALLEE', 'CB AMAZON MKTP', 'PRLV MAILEVA'].map(x => L.categoriser(x, -20)), ['poste', 'poste', 'fourn', 'poste']);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

@@ -35,6 +35,7 @@
     alignerTout();
     reclasserTresorerie();
     reclasserModjo();
+    reclasserPoste();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -83,6 +84,17 @@
     D.version = 11;
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' dépense' + (n > 1 ? 's' : '') + ' Modjo rangée' + (n > 1 ? 's' : '') + ' dans « Gestes & postures »', 4500), 3600);
+  }
+  function reclasserPoste() {
+    if ((D.version || 1) >= 12) return;
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel || o.amount >= 0 || !['fourn', 'divers_dep'].includes(o.cat)) return;
+      if (L.categorieSociete(o.label, o.amount) === 'poste') { o.cat = 'poste'; n++; }
+    });
+    D.version = 12;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' dépense' + (n > 1 ? 's' : '') + ' rangée' + (n > 1 ? 's' : '') + ' dans « Poste & fournitures de bureau »', 4500), 4200);
   }
   function alignerTout() {
     if ((D.version || 1) >= 9) return;
@@ -986,7 +998,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); reclasserPoste(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));

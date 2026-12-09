@@ -25,6 +25,7 @@
     { id: 'retro', label: 'Rétrocessions & remplaçants', type: 'dep', ico: '🔁' },
     { id: 'honor', label: 'Honoraires (comptable, avocat…)', type: 'dep', ico: '📑' },
     { id: 'medical', label: 'Matériel & consommables médicaux', type: 'dep', ico: '🩺' },
+    { id: 'poste', label: 'Poste & fournitures de bureau', type: 'dep', ico: '✉️' },
     { id: 'fourn', label: 'Fournitures & petit matériel', type: 'dep', ico: '📦' },
     { id: 'info', label: 'Informatique & logiciels', type: 'dep', ico: '💻' },
     { id: 'telecom', label: 'Téléphone & internet', type: 'dep', ico: '📞' },
@@ -61,6 +62,7 @@
   ];
   const REGLES_SOCIETE_DEP = [
     ['postures', ['MODJO']],
+    ['poste', ['LA POSTE', 'LAPOSTE', 'TIMBRE', 'TIMBRES', 'COLISSIMO', 'CHRONOPOST', 'LETTRE RECOMMANDEE', 'RECOMMANDE', 'MAILEVA', 'AR24', 'BUREAU VALLEE', 'OFFICE DEPOT', 'LYRECO', 'JPG', 'PAPETERIE', 'FOURNITURES DE BUREAU', 'FOURNITURE DE BUREAU', 'RAJA', 'MANUTAN', 'VISTAPRINT', 'TONER', 'CARTOUCHE']],
     ['ancv', ['ANCV', 'CHEQUES VACANCES', 'CHEQUE VACANCES', 'CHEQUES-VACANCES', 'E CHEQUE VACANCES']],
     ['mutuelle', ['MUTUELLE', 'MUTUALITE', 'MUTUELLES', 'HARMONIE', 'MGEN', 'MNH', 'ALAN', 'MALAKOFF HUMANIS', 'AG2R', 'SWISSLIFE SANTE', 'SWISS LIFE SANTE', 'COMPLEMENTAIRE SANTE', 'APRIL SANTE']],
   ];
@@ -113,7 +115,7 @@
     ['retro', ['RETROCESSION', 'REMPLACANT', 'REMPLACEMENT']],
     ['honor', ['EXPERT COMPTABLE', 'EXPERTISE COMPTABLE', 'COMPTABLE', 'AVOCAT', 'NOTAIRE', 'ARAPL', 'COMMISSAIRE AUX COMPTES', 'HUISSIER', 'JURIDIQUE']],
     ['entretien', ['NETTOYAGE', 'MENAGE', 'ENTRETIEN', 'ONET', 'PROPRETE', 'DERATISATION']],
-    ['fourn', ['AMAZON', 'BUREAU VALLEE', 'OFFICE DEPOT', 'LYRECO', 'CDISCOUNT', 'IKEA', 'LEROY MERLIN', 'CASTORAMA', 'ACTION ', 'FNAC', 'DARTY', 'BOULANGER', 'PAPETERIE', 'LA POSTE', 'TIMBRE']],
+    ['fourn', ['AMAZON', 'CDISCOUNT', 'IKEA', 'LEROY MERLIN', 'CASTORAMA', 'ACTION ', 'FNAC', 'DARTY', 'BOULANGER']],
   ];
   const REGLES_RECETTES = [
     ['retro_rec', ['RETROCESSION', 'REMPLACANT']],
