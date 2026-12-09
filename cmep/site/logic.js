@@ -51,6 +51,7 @@
     { id: 'sas_reint', label: 'Dépenses à réintégrer sur la SAS (Médicale Esthetic)', type: 'dep', ico: '↩️' },
     // Dépense en comptabilité, mais pas déductible : réintégrée dans le bénéfice pour l'impôt
     { id: 'perso_dep', label: 'Dépenses personnelles', type: 'dep', ico: '🙋' },
+    { id: 'indus', label: "Remboursements d'indus (CPAM)", type: 'dep', ico: '💸' },
     { id: 'divers_dep', label: 'Autres dépenses', type: 'dep', ico: '•' },
     { id: 'emprunt', label: "Remboursement d'emprunt", type: 'dep', ico: '🏛️' },
     { id: 'is', label: 'Impôt sur les sociétés', type: 'dep', ico: '🏛️' },
@@ -69,6 +70,7 @@
     ['formation_rec', ['FORMATION', 'FORMATIONS', 'ANDPC', 'DPC', 'FIF PL', 'FIFPL', 'FAF PM', 'OGDPC']],
   ];
   const REGLES_SOCIETE_DEP = [
+    ['indus', ['INDU', 'INDUS', 'TROP PERCU', 'TROP-PERCU', 'RECUPERATION INDU', 'REMBOURSEMENT INDU', 'REMB INDU']],
     ['postures', ['MODJO']],
     ['poste', ['LA POSTE', 'LAPOSTE', 'TIMBRE', 'TIMBRES', 'COLISSIMO', 'CHRONOPOST', 'LETTRE RECOMMANDEE', 'RECOMMANDE', 'MAILEVA', 'AR24', 'BUREAU VALLEE', 'OFFICE DEPOT', 'LYRECO', 'JPG', 'PAPETERIE', 'FOURNITURES DE BUREAU', 'FOURNITURE DE BUREAU', 'RAJA', 'MANUTAN', 'VISTAPRINT', 'TONER', 'CARTOUCHE']],
     ['ancv', ['ANCV', 'CHEQUES VACANCES', 'CHEQUE VACANCES', 'CHEQUES-VACANCES', 'E CHEQUE VACANCES']],
@@ -1090,7 +1092,7 @@
     { id: 'deplacements', label: 'Déplacements & repas', ico: '🚗', cats: ['vehicule', 'repas'] },
     { id: 'impots', label: 'Impôts, emprunt & dividendes', ico: '🏛️', cats: ['taxes', 'is', 'emprunt', 'dividendes'] },
     { id: 'hors', label: 'Hors activité (à réintégrer)', ico: '↩️', cats: ['perso_dep', 'sas_reint'] },
-    { id: 'divers', label: 'Divers', ico: '•', cats: ['divers_dep', 'aclasser'] },
+    { id: 'divers', label: 'Divers', ico: '•', cats: ['indus', 'divers_dep', 'aclasser'] },
   ];
   const GROUPE_DE = {};
   GROUPES_DEP.forEach(g => g.cats.forEach(c => { GROUPE_DE[c] = g.id; }));

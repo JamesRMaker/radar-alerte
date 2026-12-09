@@ -259,5 +259,7 @@ eq('facture manquante', L.groupesPartiels([{ id: 'o', date: '2026-10-12', label:
 const dansGroupe = new Set(L.GROUPES_DEP.flatMap(g => g.cats));
 eq('chaque catégorie de dépense a son groupe', L.CATS.filter(c => c.type === 'dep' && !dansGroupe.has(c.id)).map(c => c.id), []);
 eq('regroupement', L.parGroupes({ loyer: 1242, energie: 80, rcp: 170, prevoyance: 883, perso_dep: 0 }).map(g => [g.id, g.total, g.postes.map(p => p[0]).join()]), [['assurances', 1053, 'prevoyance,rcp'], ['locaux', 1322, 'loyer,energie']].sort((a, b) => b[1] - a[1]));
+eq('indus', ['PRLV CPAM DE SEINE ET MARNE INDU 2026', 'VIR REMBOURSEMENT INDU CPAM', 'CHQ TROP PERCU CPAM'].map(x => L.categoriser(x, -250)), ['indus', 'indus', 'indus']);
+eq('CPAM reçue reste une recette', L.categoriser('VIR CPAM 77 PAIEMENT', 500) !== 'indus', true);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

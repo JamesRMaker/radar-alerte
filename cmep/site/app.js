@@ -38,6 +38,7 @@
     reclasserModjo();
     reclasserPoste();
     repartirAssurances();
+    reclasserIndus();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -97,6 +98,18 @@
     D.version = 12;
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' dépense' + (n > 1 ? 's' : '') + ' rangée' + (n > 1 ? 's' : '') + ' dans « Poste & fournitures de bureau »', 4500), 4200);
+  }
+  /** Nouvelle catégorie « Remboursements d'indus » appliquée aux lignes déjà là. */
+  function reclasserIndus() {
+    if ((D.version || 1) >= 15) return;
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel || o.amount >= 0 || o.cat === 'indus') return;
+      if (L.categoriser(o.label, o.amount, {}) === 'indus') { o.cat = 'indus'; n++; }
+    });
+    D.version = 15;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' remboursement' + (n > 1 ? 's' : '') + " d'indus repéré" + (n > 1 ? 's' : ''), 4500), 5200);
   }
   function repartirAssurances() {
     if ((D.version || 1) >= 14) return;
