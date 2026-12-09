@@ -211,5 +211,6 @@ eq('remises toujours recettes', ['REMISE CHEQUES N 1234', 'REM CHQ 0045678', 'RE
 eq('remise chèques = honoraires patients', L.categoriser('REMISE CHEQUES N 1234', 300), 'hon_pat');
 const ex2 = [{ date: '2026-11-03', label: 'REMISE CHEQUES', amount: 300, sensCorrige: true }];
 eq('correction gardée à la réimportation', [L.rapprocher(ex2, [{ date: '2026-11-03', label: 'REMISE CHEQUES', amount: -300 }]).nouvelles.length, ex2[0].amount], [0, 300]);
+eq('remises Crédit Agricole', ['REM.CHQ N 1234567', 'VERSEMENT CHEQUES', 'REMISE N 0012345 2 CHEQUES'].map(x => [L.toujoursRecette(x), L.categoriser(x, 100)]), [[true, 'hon_pat'], [true, 'hon_pat'], [true, 'hon_pat']]);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

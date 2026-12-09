@@ -101,7 +101,7 @@
   const REGLES_RECETTES = [
     ['retro_rec', ['RETROCESSION', 'REMPLACANT']],
     ['hon_caisse', ['CPAM', 'C.P.A.M', 'CAISSE PRIMAIRE', 'AMELI', 'ASSURANCE MALADIE', 'MSA', 'CNMSS', 'MGEN', 'HARMONIE', 'MUTUELLE', 'ALMERYS', 'VIAMEDIS', 'SP SANTE', 'SANTECLAIR', 'ISANTE', 'TIERS PAYANT', 'NOEMIE', 'MNH', 'ENIM', 'CAMIEG', 'CPRP', 'MUTUALITE', 'GROUPAMA', 'AG2R', 'MALAKOFF', 'AXA', 'SWISSLIFE', 'ALLIANZ', 'GENERALI']],
-    ['hon_pat', ['REMISE CB', 'REM CB', 'REMISE CARTE', 'SUMUP', 'STRIPE', 'PAYPLUG', 'LYRA', 'SYSTEMPAY', 'REMISE CHEQUE', 'REMISE CHEQUES', 'REM CHQ', 'REM CHQS', 'REMISE CHQ', 'REMISE CHQS', 'REMISE DE CHEQUE', 'REMISE DE CHEQUES', 'REM CHEQUES', 'DEPOT CHEQUE', 'DEPOT CHEQUES', 'DOCTOLIB', 'MAIIA', 'ESPECES', 'VERSEMENT']],
+    ['hon_pat', ['REMISE CB', 'REM CB', 'REMISE CARTE', 'SUMUP', 'STRIPE', 'PAYPLUG', 'LYRA', 'SYSTEMPAY', 'REMISE CHEQUE', 'REMISE CHEQUES', 'REM CHEQUE', 'REM CHEQUES', 'VERSEMENT CHEQUE', 'VERSEMENT CHEQUES', 'REM CHQ', 'REM CHQS', 'REMISE CHQ', 'REMISE CHQS', 'REMISE DE CHEQUE', 'REMISE DE CHEQUES', 'REM CHEQUES', 'DEPOT CHEQUE', 'DEPOT CHEQUES', 'DOCTOLIB', 'MAIIA', 'ESPECES', 'VERSEMENT']],
     ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'VIR CPTE A CPTE', 'COMPTE A COMPTE', 'LIVRET', 'EPARGNE', 'COMPTE A TERME', 'PLACEMENT']],
   ];
 
@@ -121,7 +121,8 @@
     return mots.slice(0, 3).join(' ');
   }
 
-  function mots(s) { return ' ' + sansAccents(s).toUpperCase().replace(/[^A-Z0-9&.]+/g, ' ').replace(/\s+/g, ' ').trim() + ' '; }
+  // les points deviennent des espaces des deux côtés (« REM.CHQ » = « REM CHQ », « C.P.A.M » = « C P A M »)
+  function mots(s) { return ' ' + sansAccents(s).toUpperCase().replace(/[^A-Z0-9&]+/g, ' ').replace(/\s+/g, ' ').trim() + ' '; }
   const MOTS_REGLES = {};
   function motsRegle(m) { return MOTS_REGLES[m] || (MOTS_REGLES[m] = mots(m)); }
 
@@ -131,6 +132,7 @@
     if (apprises && k && apprises[k]) return apprises[k];
     const soc = categorieSociete(libelle, montant);
     if (soc) return soc;
+    if (montant > 0 && toujoursRecette(libelle) && !/MUTUELLE|CPAM|AMELI/.test(mots(libelle))) return 'hon_pat';
     const L = mots(libelle);
     const regles = montant > 0 ? REGLES_RECETTES : REGLES;
     for (const [cat, liste] of regles) {
@@ -489,7 +491,8 @@
   function toujoursRecette(libelle) {
     const L = mots(libelle);
     if (/ (COMMISSION|COMMISSIONS|COM|FRAIS|IMPAYE|IMPAYES|REJET|RETOUR|ANNULATION|COTISATION|COTIS) /.test(L)) return false;
-    return / (REMISE|REM|DEPOT) (DE )?(CHEQUE|CHEQUES|CHQ|CHQS|CB|CARTE|CARTES|ESPECES) /.test(L);
+    // « REMISE CHEQUES », « REM.CHQ N° … », « REMISE N° 0012345 2 CHEQUES », « VERSEMENT CHEQUES »…
+    return / (REMISE|REM|DEPOT|VERSEMENT|VERST) /.test(L) && / (CHEQUE|CHEQUES|CHQ|CHQS|CB|CARTE|CARTES|ESPECES) /.test(L);
   }
 
   /** Numéro de compte d'un relevé (IBAN ou « compte n° »), pour reconnaître les virements entre comptes. */

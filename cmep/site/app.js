@@ -45,16 +45,17 @@
     D.version = 4;
   }
   function corrigerRemises() {
-    if ((D.version || 1) >= 6) return;
+    if ((D.version || 1) >= 7) return;
     let n = 0;
     D.ops.forEach(o => {
+      if (o.amount > 0 && !o.manuel && o.cat === 'autre_rec' && L.toujoursRecette(o.label)) o.cat = 'hon_pat';
       if (o.amount < 0 && !o.sensCorrige && L.toujoursRecette(o.label)) {
         o.amount = -o.amount; o.sensCorrige = true;
         if (!o.manuel || L.CAT[o.cat] && L.CAT[o.cat].type === 'dep') o.cat = L.categoriser(o.label, o.amount, D.regles);
         n++;
       }
     });
-    D.version = 6;
+    D.version = 7;
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' remise' + (n > 1 ? 's' : '') + ' de chèques / CB remise' + (n > 1 ? 's' : '') + ' en recettes', 4500), 1800);
   }
