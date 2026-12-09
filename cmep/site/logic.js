@@ -614,6 +614,9 @@
       if (m && /\d{4}/.test(m[1])) { res.numero = m[1]; break; }
       const r = u.match(/RECAPITULATIF\s*N[O°]\.?\s*(\d{6,})/);
       if (r) { res.numero = r[1]; break; }
+      // « Numéro F-2026-11285 » (Pennylane, Modjo…) ou « Facture F-2026-11285 »
+      const n2 = u.match(/^(?:NUMERO(?:\s*DE\s*FACTURE)?|FACTURE)\s*:?\s*([A-Z]{1,4}-?\d[A-Z0-9-]{3,})\b/);
+      if (n2) { res.numero = n2[1]; break; }
     }
 
     // Montant : on cherche d'abord les mots qui annoncent le total
@@ -632,8 +635,13 @@
       if (tous.length) res.amount = Math.max(...tous);
     }
 
-    // TVA
-    for (let i = 0; i < U.length; i++) {
+    // TVA : d'abord une ligne « Total TVA »
+    for (let i = 0; i < U.length && res.tva == null; i++) {
+      if (!/TOTAL\s*T\.?V\.?A/.test(U[i])) continue;
+      const v = montantsDe(lignes[i].replace(/\d+[,.]\d+\s*%/g, ''));
+      if (v.length && (!res.amount || v[v.length - 1] < res.amount)) res.tva = v[v.length - 1];
+    }
+    for (let i = 0; i < U.length && res.tva == null; i++) {
       if (/\bTVA\b|T\.V\.A/.test(U[i]) && !/N[°O]?\s*TVA|INTRACOM|EXONER/.test(U[i])) {
         const v = montantsDe(lignes[i].replace(/\d+[,.]\d+\s*%/g, ''));
         if (v.length && (!res.amount || v[v.length - 1] < res.amount)) { res.tva = v[v.length - 1]; break; }
