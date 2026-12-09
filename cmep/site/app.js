@@ -523,8 +523,18 @@
     if (d.fac.amount === 0) return 'zero';
     const fin = finReleves();
     if (fin && d.fac.date && Date.parse(d.fac.date) > Date.parse(fin) - 3 * 864e5) return 'attente';
+    // ni le mois de la facture ni le suivant ne sont dans un relevé importé : impossible de la rattacher
+    if (d.fac.date && moisAvecReleve().size && !moisAvecReleve().has(d.fac.date.slice(0, 7)) && !moisAvecReleve().has(moisSuivant(d.fac.date))) return 'sansreleve';
     return '';
   }
+  let cacheMois = null, cacheMoisN = -1;
+  function moisAvecReleve() {
+    if (cacheMois && cacheMoisN === D.ops.length) return cacheMois;
+    cacheMois = new Set(D.ops.filter(o => o.src === 'releve').map(o => o.date.slice(0, 7))); cacheMoisN = D.ops.length;
+    return cacheMois;
+  }
+  const moisSuivant = iso => { const [a, m] = iso.split('-').map(Number); return m === 12 ? (a + 1) + '-01' : a + '-' + String(m + 1).padStart(2, '0'); };
+  const nomMois = ym => NOMS_MOIS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
   const titreDoc = d => d.titre || (dossierDe(d) === 'facture' && d.fac && d.fac.vendor) || d.name || 'Document';
   const joursAvant = date => date ? Math.round((Date.parse(date) - Date.parse(auj())) / 864e5) : null;
   /** Date limite pour résilier un contrat (échéance moins le préavis). */
@@ -580,7 +590,7 @@
         const o = opDuDoc(d.id);
         sous = `${d.fac && d.fac.amount ? eur(d.fac.amount) : '—'} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}`;
         const at = o ? '' : attenteFacture(d);
-        etat = `<div class="etat ${o || d.doublonDe || at ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : d.doublonDe ? '♊ Doublon' : at === 'zero' ? '0 € · rien à payer' : at === 'attente' ? '⏳ Prochain relevé' : '⚠️ Non rattachée'}${d.dext ? ' · 📤 Dext' : ''}</div>`;
+        etat = `<div class="etat ${o || d.doublonDe || at ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : d.doublonDe ? '♊ Doublon' : at === 'zero' ? '0 € · rien à payer' : at === 'attente' ? '⏳ Prochain relevé' : at === 'sansreleve' ? '📅 Relevé non importé' : '⚠️ Non rattachée'}${d.dext ? ' · 📤 Dext' : ''}</div>`;
       } else if (ds === 'contrat') {
         const c = d.contrat || {};
         sous = c.echeance ? 'Échéance ' + dfr(c.echeance) : (c.fournisseur ? esc(c.fournisseur) : 'Contrat');
@@ -723,6 +733,7 @@
       const at = attenteFacture(d);
       if (at === 'zero') h += `<p class="petit vert">Facture à 0 € : rien n'a été prélevé, pas besoin de la rattacher.</p>`;
       else if (at === 'attente') h += `<p class="petit">⏳ Émise après le ${dfr(finReleves())} (fin du dernier relevé importé) : elle sera rattachée avec le prochain relevé.</p>`;
+      else if (at === 'sansreleve') h += `<p class="petit">📅 Aucun relevé importé pour ${nomMois(fac.date.slice(0, 7))} ni ${nomMois(moisSuivant(fac.date))} : importez le relevé de ${nomMois(moisSuivant(fac.date))} pour la rattacher.</p>`;
       h += `<button class="btn plein" id="dCreer">➕ Créer une dépense avec cette facture</button>
         <p class="tres-petit">Par exemple si elle a été payée en espèces ou avec une autre carte.</p></div>`;
     }
