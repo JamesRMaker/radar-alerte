@@ -31,7 +31,12 @@
     { id: 'telecom', label: 'Téléphone & internet', type: 'dep', ico: '📞' },
     { id: 'energie', label: 'Énergie & eau', type: 'dep', ico: '⚡' },
     { id: 'mutuelle', label: 'Mutuelles', type: 'dep', ico: '❤️‍🩹' },
-    { id: 'assur', label: 'Assurances', type: 'dep', ico: '☂️' },
+    { id: 'prevoyance', label: 'Assurance prévoyance', type: 'dep', ico: '🩹' },
+    { id: 'retraite_ass', label: 'Assurance retraite (Madelin, PER)', type: 'dep', ico: '🧓' },
+    { id: 'mrp', label: 'Multirisque professionnelle (MRP)', type: 'dep', ico: '🏢' },
+    { id: 'pe', label: "Perte d'exploitation (PE)", type: 'dep', ico: '📉' },
+    { id: 'fraisgen', label: 'Assurance frais généraux', type: 'dep', ico: '🧾' },
+    { id: 'assur', label: 'Autres assurances (RCP…)', type: 'dep', ico: '☂️' },
     { id: 'banque', label: 'Frais bancaires', type: 'dep', ico: '🏦' },
     { id: 'vehicule', label: 'Véhicule & déplacements', type: 'dep', ico: '🚗' },
     { id: 'formation', label: 'Formation & congrès', type: 'dep', ico: '🎓' },
@@ -99,6 +104,11 @@
     ['is', ['IMPOT SUR LES SOC', 'IMPOT SOCIETE', 'ACOMPTE IS', 'SOLDE IS', 'ACPT IS']],
     ['remu', ['REMUNERATION GERANT', 'REMUNERATION DU GERANT', 'REMUNERATION GERANCE', 'VIR GERANT']],
     ['cotis', ['URSSAF', 'CARMF', 'CIPAV', 'CARPIMKO', 'CAISSE AUTONOME DE RETRAITE', 'SSI ', 'SECURITE SOCIALE DES INDEP']],
+    ['pe', ['PERTE D EXPLOITATION', 'PERTE EXPLOITATION', 'PERTES D EXPLOITATION', 'PERTES EXPLOITATION']],
+    ['fraisgen', ['FRAIS GENERAUX', 'FRAIS PROFESSIONNELS PERMANENTS', 'FRAIS FIXES']],
+    ['mrp', ['MULTIRISQUE', 'MULTI RISQUE', 'MULTIRISQUES', 'MRP', 'MULTIRISQUE PROFESSIONNELLE']],
+    ['retraite_ass', ['MADELIN', 'PER', 'PERIN', 'EPARGNE RETRAITE', 'RETRAITE COMPLEMENTAIRE', 'RETRAITE']],
+    ['prevoyance', ['PREVOYANCE', 'INCAPACITE', 'INVALIDITE', 'INDEMNITES JOURNALIERES', 'ARRET DE TRAVAIL', 'DECES']],
     ['pro', ['ORDRE DES MEDECINS', 'CNOM', 'CDOM', 'CONSEIL DEPARTEMENTAL DE L ORDRE', 'MG FRANCE', 'CSMF', 'SYNDICAT']],
     ['emprunt', ['ECHEANCE PRET', 'ECH PRET', 'ECH.PRET', 'ECHEANCE CREDIT', 'REMBOURSEMENT PRET', 'REMB PRET', 'ECHEANCE EMPRUNT']],
     ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'VIR CPTE A CPTE', 'VIREMENT DE COMPTE A COMPTE', 'COMPTE A COMPTE', 'LIVRET', 'COMPTE A TERME', 'EPARGNE', 'PLACEMENT']],
@@ -150,6 +160,8 @@
   /** Catégorie proposée pour une opération (montant négatif = dépense). Les mots sont cherchés entiers. */
   function categoriser(libelle, montant, apprises) {
     const k = cle(libelle);
+    const km = k && montant ? k + '|' + Math.abs(montant).toFixed(2) : null;
+    if (apprises && km && apprises[km]) return apprises[km];
     if (apprises && k && apprises[k]) return apprises[k];
     const soc = categorieSociete(libelle, montant);
     if (soc) return soc;

@@ -37,6 +37,7 @@
     reclasserTresorerie();
     reclasserModjo();
     reclasserPoste();
+    repartirAssurances();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -96,6 +97,18 @@
     D.version = 12;
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' dépense' + (n > 1 ? 's' : '') + ' rangée' + (n > 1 ? 's' : '') + ' dans « Poste & fournitures de bureau »', 4500), 4200);
+  }
+  function repartirAssurances() {
+    if ((D.version || 1) >= 13) return;
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel || o.cat !== 'assur' || o.amount >= 0) return;
+      const c = L.categoriser(o.label, o.amount, D.regles);
+      if (c !== 'assur' && L.CAT[c] && ['prevoyance', 'retraite_ass', 'mrp', 'pe', 'fraisgen'].includes(c)) { o.cat = c; n++; }
+    });
+    D.version = 13;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' assurance' + (n > 1 ? 's' : '') + ' répartie' + (n > 1 ? 's' : '') + ' (prévoyance, retraite, MRP, PE, frais généraux)', 4500), 4800);
   }
   function alignerTout() {
     if ((D.version || 1) >= 9) return;
@@ -391,7 +404,11 @@
         const c = f.querySelector('#fCat').value;
         const k = L.cle(f.querySelector('#fLib').value);
         const n = k ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && x.cat !== c).length : 0;
-        f.querySelector('#similaires').innerHTML = (c !== catAvant && k) ? `<label class="case"><input type="checkbox" id="fApprendre" checked><span>Se souvenir : classer « ${esc(k)} » dans cette catégorie${n ? (n > 1 ? ` (et corriger les ${n} autres opérations semblables)` : ` (et corriger l'autre opération semblable)`) : ''}</span></label>` : '';
+        const mt = Math.abs(L.montant(f.querySelector('#fMt').value) || o.amount || 0);
+        const nm = k && mt ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && Math.abs(Math.abs(x.amount) - mt) < 0.005 && x.cat !== c).length : 0;
+        const autresMontants = k && mt ? D.ops.some(x => L.cle(x.label) === k && Math.abs(Math.abs(x.amount) - mt) >= 0.005) : false;
+        f.querySelector('#similaires').innerHTML = (c !== catAvant && k) ? `<label class="case"><input type="checkbox" id="fApprendre" checked><span>Se souvenir : classer « ${esc(k)} » dans cette catégorie${n ? (n > 1 ? ` (et corriger les ${n} autres opérations semblables)` : ` (et corriger l'autre opération semblable)`) : ''}</span></label>
+          ${autresMontants ? `<label class="case"><input type="checkbox" id="fMontant"><span>Seulement pour les montants de ${eur(mt)}${nm ? ` (${nm} autre${nm > 1 ? 's' : ''})` : ''} — utile quand un même assureur a plusieurs contrats</span></label>` : ''}` : '';
       };
       let catChoisie = o.cat;
       f.querySelector('#fCat').onchange = e => { if (deplier(e.target, catChoisie)) return; catChoisie = e.target.value; majSim(); };
@@ -417,8 +434,15 @@
         const ap = f.querySelector('#fApprendre');
         if (ap && ap.checked) {
           const k = L.cle(o.label);
-          D.regles[k] = o.cat;
-          D.ops.forEach(x => { if (L.cle(x.label) === k) { x.cat = o.cat; x.manuel = true; if (x !== o && alignerSurCategorie(x)) alignees++; } });
+          const fm = f.querySelector('#fMontant');
+          const parMontant = fm && fm.checked;
+          const mt = Math.abs(o.amount);
+          if (parMontant) D.regles[k + '|' + mt.toFixed(2)] = o.cat; else D.regles[k] = o.cat;
+          D.ops.forEach(x => {
+            if (L.cle(x.label) !== k) return;
+            if (parMontant && Math.abs(Math.abs(x.amount) - mt) >= 0.005) return;
+            x.cat = o.cat; x.manuel = true; if (x !== o && alignerSurCategorie(x)) alignees++;
+          });
         }
         if (alignees) setTimeout(() => bulle(alignees + ' ligne' + (alignees > 1 ? 's' : '') + ' passée' + (alignees > 1 ? 's' : '') + ' en recettes (catégorie de recettes)', 4000), 300);
         enregistrer();
@@ -1131,7 +1155,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); reclasserPoste(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); reclasserPoste(); repartirAssurances(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));
