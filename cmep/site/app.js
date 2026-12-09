@@ -33,6 +33,7 @@
     reclasserMebrouk();
     corrigerRemises();
     alignerTout();
+    reclasserTresorerie();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -65,6 +66,14 @@
     const c = L.CAT[o.cat];
     if (c && c.type === 'rec' && o.amount < 0) { o.amount = -o.amount; o.sensCorrige = !o.sensCorrige; return true; }
     return false;
+  }
+  function reclasserTresorerie() {
+    if ((D.version || 1) >= 10) return;
+    let n = 0;
+    D.ops.forEach(o => { if (!o.manuel && o.cat !== 'treso_rec' && L.tresorerieRecue(o.label, o.amount)) { o.cat = 'treso_rec'; n++; } });
+    D.version = 10;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' virement' + (n > 1 ? 's' : '') + ' de Groupe CMEP rangé' + (n > 1 ? 's' : '') + ' en mouvements de trésorerie reçus', 4500), 3000);
   }
   function alignerTout() {
     if ((D.version || 1) >= 9) return;
@@ -796,8 +805,9 @@
     // l'impôt sur les sociétés et les dividendes sont des dépenses du compte, mais pas des charges : on les rajoute
     const isDiv = somme('is') + somme('dividendes');
     const hellodoc = -somme('hellodoc_rec');
+    const treso = -somme('treso_rec');   // recette en comptabilité, pas pour l'impôt
     const part = partEcoulee();
-    const base = t.resultat + remu + cotis + isDiv;
+    const base = t.resultat + remu + cotis + isDiv - treso;
     const peutProjeter = part > 0.05 && part < 0.97;
     let P = fp.baseManuelle > 0 ? fp.baseManuelle : (peutProjeter && projeter ? base / part : base);
     const nAss = Math.max(1, Math.round(p.associes || 1));
@@ -808,7 +818,8 @@
       <p class="petit">Résultat de la société <b>avant</b> les rémunérations des gérants et leurs cotisations URSSAF/CARMF (la simulation les recalcule).</p>
       <div class="chiffre large" style="margin:8px 0"><div class="lib">${fp.baseManuelle > 0 ? 'Montant saisi' : (peutProjeter && projeter ? 'Projection sur l\'exercice complet' : libExercice(exercice))}</div><div class="val">${eur0(P)}</div></div>
       ${hellodoc ? `<p class="petit">🔄 Dont ${eur0(hellodoc)} de remboursements Hellodoc du Dr Mebrouk : ce n'est pas un revenu pour l'impôt mais sa part de la dépense Hellodoc qui revient. Cela ramène la dépense Hellodoc à la part de la société ; le bénéfice ci-dessus en tient déjà compte.</p>` : ''}
-      <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}</div>
+      <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}${treso ? ` − mouvements de trésorerie reçus ${eur0(treso)}` : ''}</div>
+      ${treso ? `<p class="petit">🏦 Les ${eur0(treso)} de mouvements de trésorerie reçus (CIC) sont comptés en recettes dans la comptabilité, mais retirés ici : ce n'est pas un revenu imposable.</p>` : ''}
       ${peutProjeter && !(fp.baseManuelle > 0) ? `<label class="case"><input type="checkbox" id="proj" ${projeter ? 'checked' : ''}><span>Projeter sur 12 mois (${Math.round(part * 100)} % de l'exercice écoulé)</span></label>` : ''}
       <label class="champ">Ou saisir un autre montant (€)<input id="baseM" inputmode="decimal" placeholder="Laisser vide = calcul automatique" value="${fp.baseManuelle > 0 ? fp.baseManuelle : ''}"></label></div>`;
     h += `<div class="carte"><details class="hyp"><summary>Hypothèses (à vérifier avec votre expert-comptable)</summary>
@@ -939,7 +950,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));

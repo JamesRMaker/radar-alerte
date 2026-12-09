@@ -213,5 +213,7 @@ const ex2 = [{ date: '2026-11-03', label: 'REMISE CHEQUES', amount: 300, sensCor
 eq('correction gardée à la réimportation', [L.rapprocher(ex2, [{ date: '2026-11-03', label: 'REMISE CHEQUES', amount: -300 }]).nouvelles.length, ex2[0].amount], [0, 300]);
 eq('remises Crédit Agricole', ['REM.CHQ N 1234567', 'VERSEMENT CHEQUES', 'REMISE N 0012345 2 CHEQUES'].map(x => [L.toujoursRecette(x), L.categoriser(x, 100)]), [[true, 'hon_pat'], [true, 'hon_pat'], [true, 'hon_pat']]);
 eq('Mebrouk toujours une entrée', ['VIR ME MEBROUK', 'REMBOURSEMENT MEBROUK', 'CB RESTAURANT'].map(L.toujoursRecette), [true, true, false]);
+eq('trésorerie reçue Groupe CMEP', [L.categoriser('VIR GROUPE CMEP', 5000), L.categoriser('VIR SEPA SELARL GROUPE CMEP', 5000), L.categoriser('VIR SELARL GROUPE CMEP', -5000), L.categoriser('VIR SEPA PAYMED FSE GROUPE CMEP', 5000)], ['treso_rec', 'treso_rec', 'virement', 'hon_caisse']);
+eq('trésorerie reçue = recette en compta', L.typeOp({ cat: 'treso_rec', amount: 5000 }), 'rec');
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

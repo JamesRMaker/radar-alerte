@@ -15,6 +15,8 @@
     // Recette en comptabilité ; pour l'impôt, c'est la part d'Hellodoc du Dr Mebrouk qui revient (remboursement de charges)
     { id: 'hellodoc_rec', label: 'Remboursements Hellodoc (Dr Mebrouk)', type: 'rec', ico: '🔄' },
     { id: 'retro_rec', label: 'Rétrocessions reçues', type: 'rec', ico: '🤝' },
+    // Recette en comptabilité, mais pas pour l'impôt : argent venu d'un autre compte de la société (CIC)
+    { id: 'treso_rec', label: 'Mouvements de trésorerie reçus (CIC)', type: 'rec', ico: '🏦' },
     { id: 'autre_rec', label: 'Autres recettes', type: 'rec', ico: '➕' },
     { id: 'loyer', label: 'Loyer & charges des locaux', type: 'dep', ico: '🏢' },
     { id: 'remu', label: 'Rémunération du gérant', type: 'dep', ico: '👤' },
@@ -64,7 +66,16 @@
   }
 
   /** Catégorie donnée par les règles de la société seulement (sert aussi à reclasser l'existant). */
+  /** Virement reçu de « Groupe CMEP » : argent venu d'un autre compte de la société (CIC). */
+  function tresorerieRecue(libelle, montant) {
+    if (!(montant > 0)) return false;
+    const L = mots(libelle);
+    if (/ (PAYMED|FSE|MEBROUK|HELLODOC|CPAM|REMISE|REM) /.test(L)) return false;
+    return / CMEP /.test(L) && / (VIR|VIREMENT|VIRT) /.test(L);
+  }
+
   function categorieSociete(libelle, montant) {
+    if (tresorerieRecue(libelle, montant)) return 'treso_rec';
     if (virementSelarl(libelle)) return 'virement';
     const L = mots(libelle);
     for (const [cat, liste] of (montant > 0 ? REGLES_SOCIETE_REC : REGLES_SOCIETE_DEP)) {
@@ -825,7 +836,7 @@
         fichiers.push({ file: d.file, name: nom });
       });
       const t = typeOp(o);
-      const nature = t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
+      const nature = o.cat === 'treso_rec' ? 'Recette (trésorerie, non imposable)' : t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
       const dt = o.date.split('-').reverse().join('/');
       lignes.push([dt, o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
     });
@@ -833,7 +844,7 @@
   }
 
   const API = {
-    CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
