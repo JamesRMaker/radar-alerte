@@ -101,7 +101,7 @@
   const REGLES_RECETTES = [
     ['retro_rec', ['RETROCESSION', 'REMPLACANT']],
     ['hon_caisse', ['CPAM', 'C.P.A.M', 'CAISSE PRIMAIRE', 'AMELI', 'ASSURANCE MALADIE', 'MSA', 'CNMSS', 'MGEN', 'HARMONIE', 'MUTUELLE', 'ALMERYS', 'VIAMEDIS', 'SP SANTE', 'SANTECLAIR', 'ISANTE', 'TIERS PAYANT', 'NOEMIE', 'MNH', 'ENIM', 'CAMIEG', 'CPRP', 'MUTUALITE', 'GROUPAMA', 'AG2R', 'MALAKOFF', 'AXA', 'SWISSLIFE', 'ALLIANZ', 'GENERALI']],
-    ['hon_pat', ['REMISE CB', 'REM CB', 'REMISE CARTE', 'SUMUP', 'STRIPE', 'PAYPLUG', 'LYRA', 'SYSTEMPAY', 'REMISE CHEQUE', 'REM CHQ', 'REMISE CHQ', 'REMISE DE CHEQUE', 'DOCTOLIB', 'MAIIA', 'ESPECES', 'VERSEMENT']],
+    ['hon_pat', ['REMISE CB', 'REM CB', 'REMISE CARTE', 'SUMUP', 'STRIPE', 'PAYPLUG', 'LYRA', 'SYSTEMPAY', 'REMISE CHEQUE', 'REMISE CHEQUES', 'REM CHQ', 'REM CHQS', 'REMISE CHQ', 'REMISE CHQS', 'REMISE DE CHEQUE', 'REMISE DE CHEQUES', 'REM CHEQUES', 'DEPOT CHEQUE', 'DEPOT CHEQUES', 'DOCTOLIB', 'MAIIA', 'ESPECES', 'VERSEMENT']],
     ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'VIR CPTE A CPTE', 'COMPTE A COMPTE', 'LIVRET', 'EPARGNE', 'COMPTE A TERME', 'PLACEMENT']],
   ];
 
@@ -476,9 +476,20 @@
     nv.forEach(o => {
       const k = cle(o.label);
       const x = existantes.find(e => e.date === o.date && Math.abs(e.amount + o.amount) < 0.005 && cle(e.label) === k && !corrigees.includes(e));
+      if (x && x.sensCorrige) return;   // sens déjà corrigé à la main : on garde la correction
       if (x) { x.amount = o.amount; corrigees.push(x); } else restantes.push(o);
     });
     return { nouvelles: restantes, corrigees };
+  }
+
+  /**
+   * Une remise de chèques ou de carte bancaire est toujours une entrée d'argent : si la lecture du relevé
+   * l'a mise en sortie, c'est une erreur de lecture. (Les commissions, frais et impayés restent des sorties.)
+   */
+  function toujoursRecette(libelle) {
+    const L = mots(libelle);
+    if (/ (COMMISSION|COMMISSIONS|COM|FRAIS|IMPAYE|IMPAYES|REJET|RETOUR|ANNULATION|COTISATION|COTIS) /.test(L)) return false;
+    return / (REMISE|REM|DEPOT) (DE )?(CHEQUE|CHEQUES|CHQ|CHQS|CB|CARTE|CARTES|ESPECES) /.test(L);
   }
 
   /** Numéro de compte d'un relevé (IBAN ou « compte n° »), pour reconnaître les virements entre comptes. */
@@ -817,7 +828,7 @@
   }
 
   const API = {
-    CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };

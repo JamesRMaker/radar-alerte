@@ -207,5 +207,9 @@ const vi = L.virementsInternes([{ id: 1, date: '2026-11-03', label: 'VIR SELARL'
 eq('virements internes', vi.map(([a, b]) => [a.id, b.id]), [[1, 2]]);
 eq('catégorie Paymed', L.categoriser('VIR SEPA PAYMED FSE', 1500), 'hon_caisse');
 eq('Mebrouk', ['VIR ME MEBROUK', 'VIR SELARL MEBROUK REMBT HELLODOC'].map(x => L.categoriser(x, 150)), ['hellodoc_rec', 'hellodoc_rec']);
+eq('remises toujours recettes', ['REMISE CHEQUES N 1234', 'REM CHQ 0045678', 'REMISE CB 0012', 'COMMISSION REMISE CB', 'CHEQUE IMPAYE', 'CHQ 1234567'].map(L.toujoursRecette), [true, true, true, false, false, false]);
+eq('remise chèques = honoraires patients', L.categoriser('REMISE CHEQUES N 1234', 300), 'hon_pat');
+const ex2 = [{ date: '2026-11-03', label: 'REMISE CHEQUES', amount: 300, sensCorrige: true }];
+eq('correction gardée à la réimportation', [L.rapprocher(ex2, [{ date: '2026-11-03', label: 'REMISE CHEQUES', amount: -300 }]).nouvelles.length, ex2[0].amount], [0, 300]);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

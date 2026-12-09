@@ -31,6 +31,7 @@
     D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; });
     reclasserSociete();
     reclasserMebrouk();
+    corrigerRemises();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -42,6 +43,20 @@
       if (c && c !== o.cat) { o.cat = c; n++; }
     });
     D.version = 4;
+  }
+  function corrigerRemises() {
+    if ((D.version || 1) >= 6) return;
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.amount < 0 && !o.sensCorrige && L.toujoursRecette(o.label)) {
+        o.amount = -o.amount; o.sensCorrige = true;
+        if (!o.manuel || L.CAT[o.cat] && L.CAT[o.cat].type === 'dep') o.cat = L.categoriser(o.label, o.amount, D.regles);
+        n++;
+      }
+    });
+    D.version = 6;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' remise' + (n > 1 ? 's' : '') + ' de chèques / CB remise' + (n > 1 ? 's' : '') + ' en recettes', 4500), 1800);
   }
   function reclasserMebrouk() {
     if ((D.version || 1) >= 5) return;
@@ -279,7 +294,8 @@
     const catAvant = o.cat;
     const docs = (o.docs || []).map(docParId).filter(Boolean);
     const h = entete(nouveau ? 'Nouvelle opération' : 'Opération') + `
-      ${o.src === 'releve' ? `<p class="petit">🏦 ${o.amount > 0 ? 'Entrée' : 'Sortie'} d'argent lue sur le relevé${o.compte ? ' (compte …' + esc(o.compte.slice(-4)) + ')' : ''} : le sens, la date et le montant viennent de la banque.</p>` :
+      ${o.src === 'releve' ? `<p class="petit">🏦 ${o.amount > 0 ? 'Entrée' : 'Sortie'} d'argent lue sur le relevé${o.compte ? ' (compte …' + esc(o.compte.slice(-4)) + ')' : ''}${o.sensCorrige ? ' — sens corrigé' : ''}.</p>
+        <button class="btn clair mini" id="fInverser" style="margin-bottom:10px">↕️ Mal lu ? Passer en ${o.amount > 0 ? 'dépense' : 'recette'}</button>` :
       `<div class="bascule"><button data-s="dep" class="${sens === 'dep' ? 'actif' : ''}">Dépense</button><button data-s="rec" class="${sens === 'rec' ? 'actif' : ''}">Recette</button></div>`}
       <div class="deux"><label class="champ">Date<input type="date" id="fDate" value="${o.date}" ${o.src === 'releve' ? 'disabled' : ''}></label>
       <label class="champ">Montant (€)<input id="fMt" inputmode="decimal" value="${o.amount ? Math.abs(o.amount).toFixed(2).replace('.', ',') : ''}" placeholder="0,00" ${o.src === 'releve' ? 'disabled' : ''}></label></div>
@@ -333,6 +349,20 @@
         return true;
       };
       f.querySelector('#fOk').onclick = () => { if (sauver()) { pile.length = 0; fermer(); dessiner(); bulle('Enregistré'); } };
+      const inv = f.querySelector('#fInverser');
+      if (inv) inv.onclick = () => {
+        pile.push(() => feuilleOp(o.id));
+        confirmer(`Le relevé a été mal lu et cette opération est en réalité une <b>${o.amount > 0 ? 'dépense' : 'recette'}</b> ?`, () => {
+          const x = opParId(o.id);
+          if (!x) return;
+          x.amount = -x.amount;
+          x.sensCorrige = !x.sensCorrige;
+          const c = L.CAT[x.cat];
+          if (!c || c.type !== (x.amount > 0 ? 'rec' : 'dep')) x.cat = L.categoriser(x.label, x.amount, D.regles);
+          enregistrer(); dessiner(); feuilleOp(x.id);
+          bulle('Corrigé : ' + (x.amount > 0 ? 'recette' : 'dépense'));
+        }, 'Oui, corriger');
+      };
       const sup = f.querySelector('#fSuppr');
       if (sup) sup.onclick = () => { pile.push(() => feuilleOp(o.id)); confirmer('Supprimer cette opération ? Les justificatifs restent dans Documents.', () => { D.ops = D.ops.filter(x => x.id !== o.id); enregistrer(); dessiner(); }, 'Supprimer', true); };
       const garderEtOuvrir = action => { if (!sauver()) return; action(); };
@@ -659,6 +689,7 @@
         <p class="petit">${image ? 'Image difficile à lire : utilisez de préférence une capture d\'écran du relevé, ou une photo bien à plat, droite, nette et bien éclairée, avec les colonnes Date, Libellé, Débit et Crédit visibles. Choisissez ensemble toutes les pages d\'un même relevé.' : pdfVide ? 'Ce PDF ne contient pas de texte (c\'est une image scannée) : faites une capture d\'écran de chaque page et importez les images.' : 'Vérifiez qu\'il s\'agit bien d\'un relevé de compte (PDF, CSV, OFX ou QIF). Si le problème continue, envoyez-moi une capture d\'écran d\'une page du relevé, en masquant les informations personnelles.'}</p><button class="btn plein" data-fermer>OK</button>`);
       return;
     }
+    lues.forEach(o => { if (o.amount < 0 && L.toujoursRecette(o.label)) { o.amount = -o.amount; o.sensCorrige = true; } });
     const rap = L.rapprocher(D.ops, lues);
     const nv = rap.nouvelles;
     let auto = 0;
@@ -889,7 +920,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));
