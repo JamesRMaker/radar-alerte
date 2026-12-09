@@ -45,7 +45,7 @@
     D.version = 4;
   }
   function corrigerRemises() {
-    if ((D.version || 1) >= 7) return;
+    if ((D.version || 1) >= 8) return;
     let n = 0;
     D.ops.forEach(o => {
       if (o.amount > 0 && !o.manuel && o.cat === 'autre_rec' && L.toujoursRecette(o.label)) o.cat = 'hon_pat';
@@ -55,9 +55,9 @@
         n++;
       }
     });
-    D.version = 7;
+    D.version = 8;
     enregistrer();
-    if (n) setTimeout(() => bulle(n + ' remise' + (n > 1 ? 's' : '') + ' de chèques / CB remise' + (n > 1 ? 's' : '') + ' en recettes', 4500), 1800);
+    if (n) setTimeout(() => bulle(n + ' opération' + (n > 1 ? 's' : '') + ' mal lue' + (n > 1 ? 's' : '') + ' remise' + (n > 1 ? 's' : '') + ' en recettes (remises, Dr Mebrouk)', 4500), 1800);
   }
   function reclasserMebrouk() {
     if ((D.version || 1) >= 5) return;

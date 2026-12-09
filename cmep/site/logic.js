@@ -491,6 +491,8 @@
   function toujoursRecette(libelle) {
     const L = mots(libelle);
     if (/ (COMMISSION|COMMISSIONS|COM|FRAIS|IMPAYE|IMPAYES|REJET|RETOUR|ANNULATION|COTISATION|COTIS) /.test(L)) return false;
+    // Les virements du Dr Mebrouk sont ses remboursements de sa part d'Hellodoc : toujours des entrées
+    if (/ MEBROUK /.test(L) && !/ (PRLV|PRELEVEMENT|CB|CARTE) /.test(L)) return true;
     // « REMISE CHEQUES », « REM.CHQ N° … », « REMISE N° 0012345 2 CHEQUES », « VERSEMENT CHEQUES »…
     return / (REMISE|REM|DEPOT|VERSEMENT|VERST) /.test(L) && / (CHEQUE|CHEQUES|CHQ|CHQS|CB|CARTE|CARTES|ESPECES) /.test(L);
   }
