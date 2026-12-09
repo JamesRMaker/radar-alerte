@@ -192,7 +192,7 @@ eq('catégories société', [
   L.categoriser('PRLV SEPA HARMONIE MUTUELLE', -120),
   L.categoriser('PRLV SEPA MACSF RCP', -300),
   L.categoriser('VIR MGEN TIERS PAYANT', 250),
-], ['redevance_mea', 'hellodoc_rec', 'formation_rec', 'mutuelle', 'assur', 'hon_caisse']);
+], ['redevance_mea', 'hellodoc_rec', 'formation_rec', 'mutuelle', 'rcp', 'hon_caisse']);
 eq('virements SELARL = trésorerie', ['VIR SELARL GROUPE CMEP', 'VIR SEPA PAYMED FSE LOT 1245', 'VIR REMUNERATION GERANT SELARL'].map(x => L.categoriser(x, -1000)), ['virement', 'divers_dep', 'remu']);
 eq('virement neutre', [L.typeOp({ cat: 'virement', amount: -5 }), L.totaux([{ date: '2026-01-01', cat: 'virement', amount: -500 }, { date: '2026-01-02', cat: 'hon_pat', amount: 100 }]).resultat], ['neutre', 100]);
 // le relevé fait foi : une opération déjà là avec le sens inverse est remise dans le bon sens
