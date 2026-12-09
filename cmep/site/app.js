@@ -549,7 +549,9 @@
       ${DOSSIERS.map(x => `<button class="puce ${filtreDocs === x.id ? 'actif' : ''}" data-fd="${x.id}">${x.ico} ${x.label} (${nb(x.id)})</button>`).join('')}
       <button class="puce ${filtreDocs === 'libres' ? 'actif' : ''}" data-fd="libres">⚠️ Factures non rattachées (${libres.length})</button>
       <button class="puce ${filtreDocs === 'dext' ? 'actif' : ''}" data-fd="dext">📤 À envoyer à Dext (${aEnvoyerDext().length})</button></div>
-      ${filtreDocs === 'dext' && aEnvoyerDext().length ? `<button class="btn or plein" id="dDext" style="margin-bottom:10px">📤 Envoyer les ${aEnvoyerDext().length} factures à Dext</button>` : ''}`;
+      ${filtreDocs === 'dext' && aEnvoyerDext().length ? `<button class="btn or plein" id="dDext" style="margin-bottom:10px">📤 Envoyer les ${aEnvoyerDext().length} factures à Dext</button>` : ''}
+      ${filtreDocs === 'libres' && libres.length ? `<div class="rangee" style="margin-bottom:10px"><button class="btn or" id="dRappro">🔗 Rapprocher avec les relevés</button><button class="btn clair" id="dRelire">🔄 Relire les PDF</button></div>
+        <p class="tres-petit">« Rapprocher » cherche aussi les prélèvements qui regroupent plusieurs factures (Free : 3 lignes par compte). « Relire » relit toutes les pages des factures PDF (montant mal lu, sous-total au lieu du total).</p>` : ''}`;
     if (filtreDocs === 'tous' && !q) h += `<p class="tres-petit">Les documents ajoutés depuis « Tous » vont dans Factures : choisissez d'abord un dossier pour un contrat, les statuts ou un document administratif.</p>`;
     if (!liste.length) h += `<div class="vide">Aucun document${q ? ' trouvé' : ''}.<br><span class="petit">Astuce : depuis vos mails ou la galerie, « Partager » → CMEP Gestion.</span></div>`;
     h += `<div class="grille">${liste.map(d => {
@@ -581,6 +583,13 @@
     qd.oninput = () => { rechercheDocs = qd.value; const pos = qd.selectionStart; vDocuments(m); const c = $('#qd'); c.focus(); c.setSelectionRange(pos, pos); };
     m.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { filtreDocs = b.dataset.fd; vDocuments(m); });
     const bd = $('#dDext'); if (bd) bd.onclick = () => lancerDext();
+    const br = $('#dRappro'); if (br) br.onclick = () => { const r = rapprocherTout(); dessiner(); bulle(resumeRappro(r), 4000); };
+    const bl = $('#dRelire'); if (bl) bl.onclick = () => {
+      const f = libres.filter(d => /pdf/i.test(d.mime || '') || /\.pdf$/i.test(d.file || '')).map(d => d.file);
+      if (!f.length) { bulle('Aucune facture PDF à relire'); return; }
+      if (!A) { bulle('Disponible sur le téléphone'); return; }
+      App.lecture(true, 'Lecture des factures…'); A.relireTout(JSON.stringify(f));
+    };
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
   }
 
@@ -862,6 +871,12 @@
     $('#lecture').hidden = true;
     const r = lot || { ids: [], lies: 0, doublons: 0 };
     lot = null;
+    if (!r.dossier || r.dossier === 'facture') {
+      // prélèvements qui regroupent plusieurs factures du ZIP (Free : 3 lignes par compte…)
+      const g = L.correspondancesGroupe(D.ops, D.docs.filter(d => r.ids.includes(d.id) && !opDuDoc(d.id)));
+      g.forEach(x => { x.op.docs = (x.op.docs || []).concat(x.ids); r.lies += x.ids.length; });
+      if (g.length) enregistrer();
+    }
     dessiner();
     if (!n) { bulle('Aucun document (PDF ou image) trouvé dans ce ZIP'); return; }
     const ids = r.ids;
@@ -928,6 +943,43 @@
     dessiner();
     feuilleDoc(d.id);
   }
+  /**
+   * Rattache les factures libres aux prélèvements : une facture = un prélèvement quand il n'y a qu'un candidat,
+   * puis plusieurs factures du même fournisseur = un prélèvement (Free, HelloDoc…).
+   */
+  function rapprocherTout() {
+    const libresF = () => D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && d.fac && d.fac.amount);
+    let seuls = 0, groupes = 0, factures = 0;
+    libresF().forEach(d => {
+      const c = L.correspondances(D.ops, d.fac);
+      if (c.length === 1) { c[0].docs = c[0].docs || []; c[0].docs.push(d.id); seuls++; }
+    });
+    L.correspondancesGroupe(D.ops, libresF()).forEach(g => {
+      g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures += g.ids.length;
+    });
+    if (seuls || groupes) enregistrer();
+    return { seuls, groupes, factures };
+  }
+  const resumeRappro = r => !r.seuls && !r.groupes ? 'Aucune nouvelle correspondance trouvée'
+    : [r.seuls ? `${r.seuls} facture${r.seuls > 1 ? 's' : ''} rattachée${r.seuls > 1 ? 's' : ''}` : '', r.groupes ? `${r.groupes} prélèvement${r.groupes > 1 ? 's' : ''} regroupant ${r.factures} factures` : ''].filter(Boolean).join(' · ');
+
+  function onReluTous(liste) {
+    $('#lecture').hidden = true;
+    let changes = 0;
+    (liste || []).forEach(x => {
+      const d = D.docs.find(y => y.file === x.file);
+      if (!d || !x.text) return;
+      const avant = d.fac && d.fac.amount;
+      d.text = x.text.slice(0, 4000);
+      d.fac = L.lireFacture(x.text, auj());
+      if (d.fac.amount !== avant) changes++;
+    });
+    enregistrer();
+    const r = rapprocherTout();
+    dessiner();
+    bulle(`${(liste || []).length} factures relues, ${changes} montant${changes > 1 ? 's' : ''} corrigé${changes > 1 ? 's' : ''} · ` + resumeRappro(r), 5000);
+  }
+
   function onRelu(fichierNom, texte) {
     $('#lecture').hidden = true;
     const d = D.docs.find(x => x.file === fichierNom);
@@ -983,6 +1035,8 @@
       const c = L.correspondances(nv, d.fac).filter(o => !(o.docs && o.docs.length));
       if (c.length === 1) { c[0].docs.push(d.id); lies++; }
     });
+    const grp = L.correspondancesGroupe(nv, D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id)));
+    grp.forEach(g => { g.op.docs = (g.op.docs || []).concat(g.ids); lies += g.ids.length; });
     enregistrer();
     const dates = lues.map(o => o.date).sort();
     const deb = +D.reglages.debutExercice || 1;
@@ -1202,7 +1256,7 @@
     },
     annule() { $('#lecture').hidden = true; opPourDoc = null; },
     lecture(v, texte) { $('#lectureTexte').textContent = texte || 'Lecture de la facture…'; $('#lecture').hidden = !v; },
-    onDocument, onRelu, onReleve, onReleves,
+    onDocument, onRelu, onReluTous, onReleve, onReleves,
     retourMail,
     finLot,
     onRestaure(json) {

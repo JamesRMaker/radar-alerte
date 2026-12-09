@@ -133,7 +133,7 @@ Facture du 3 novembre 2026
 Montant à payer
 59,99 €
 dont TVA 10,00 €`;
-eq('facture 2', L.lireFacture(f2, '2026-12-08'), { amount: 59.99, date: '2026-11-03', vendor: 'ORANGE', tva: 10 });
+eq('facture 2', L.lireFacture(f2, '2026-12-08'), { amount: 59.99, date: '2026-11-03', vendor: 'Orange', tva: 10 });
 const f3 = `RESTAURANT LE PETIT BISTROT
 TICKET 4452
 08/12/2026 12:41
@@ -224,5 +224,17 @@ eq('catégorie d un contrat', ['CONDITIONS PARTICULIÈRES PERTE EXPLOITATION AVE
 eq('contrat lié par montant', [L.lieeAuContrat({ label: 'Prlv Macsf-assu- Prélèvement Global Macsf Assurances', amount: -168.37 }, 'MACSF ASSU GLOBAL|168.37'), L.lieeAuContrat({ label: 'Prlv Macsf-assu- Prélèvement Global Macsf Assurances', amount: -170.19 }, 'MACSF ASSU GLOBAL|168.37'), L.lieeAuContrat({ label: 'Prlv Macsf-assu- Prélèvement Global Macsf Assurances', amount: -170.19 }, 'MACSF ASSU GLOBAL'), L.lieeAuContrat({ label: 'Remboursement MACSF ASSU GLOBAL', amount: 50 }, 'MACSF ASSU GLOBAL')], [true, false, true, false]);
 const exC = L.csvComptable([{ id: 'a', date: '2026-10-04', label: 'PRLV MACSF', amount: -10, cat: 'rcp', docs: ['c'] }, { id: 'b', date: '2026-11-04', label: 'PRLV MACSF', amount: -10, cat: 'rcp', docs: ['c'] }], { c: { id: 'c', file: 'c.pdf', name: 'RCP.pdf' } });
 eq('contrat exporté une seule fois', exC.fichiers.length, 1);
+// HelloDoc : facture de 3 pages, le total est à la fin (les sous-totaux ne comptent pas)
+const hd = 'VOTRE FACTURE\nFacture : N° 8231350479 du 31/10/2026 Selarl Groupe CMEP\nContrat d abonnement Service+ Reseau 31005265 1 Pce 110,83 110,83\nSous-total 110,83\n\fFacture N° 8231350479 Page 2 de 3\nSous-total 110,83\nAbonnement à VIDAL EXPERT 36501940 1 Pce 26,67 26,67\n\fSous-total 248,33\nTotal € HT 275,00\nTVA 20,00 % 55,00\nTotal à payer € TTC 330,00\nCe montant sera prélevé sur votre compte au plus tard le 21/11/2026.\nwww.cgm.com/fr abonnement@hellodoc-fr.cgm.com';
+eq('HelloDoc 3 pages', [L.lireFacture(hd, '2026-12-09').amount, L.lireFacture(hd, '2026-12-09').vendor], [330, 'HelloDoc']);
+eq('facture à 0 € (pas une date)', L.lireFacture('HELLODOC\nTotal € HT 0,00\nTotal à payer € TTC 0,00\nCondition de paiement:Jusqu au 05.12.2026 sans déduction', '2026-12-09').amount, 0);
+eq('montant Free « 15.99 e »', [L.lireFacture('Site Internet : mobile.free.fr\nFacture no 2708580129 du 13 octobre 2026\nTotal de la facture HT 13.33 e\nTVA [20.00%] 2.66 e\nSomme à payer TTC* 15.99 e', '2026-12-09').amount, L.lireFacture('Site Internet : mobile.free.fr\nSomme à payer TTC* 15.99 e', '2026-12-09').vendor], [15.99, 'Free Mobile']);
+const fm = (id, date, amount) => ({ id, fac: { vendor: 'Free Mobile', date, amount } });
+const gr = L.correspondancesGroupe([
+  { id: 'x', date: '2026-11-12', label: 'Prlv Free Mobile ++FM-16076389-2', amount: -41.98, docs: [] },
+  { id: 'y', date: '2026-11-12', label: 'Prlv Free Mobile ++FM-14065325-2', amount: -47.97, docs: [] },
+  { id: 'z', date: '2026-11-12', label: 'CB BOULANGERIE', amount: -31.98, docs: [] },
+], [fm('a', '2026-10-24', 19.99), fm('b', '2026-10-29', 19.99), fm('c', '2026-11-08', 2), fm('d', '2026-10-13', 15.99), fm('e', '2026-10-29', 15.99), fm('f', '2026-11-08', 15.99), fm('g', '2026-09-29', 19.99)]);
+eq('Free : 3 factures pour un prélèvement', gr.map(g => [g.op.id, g.ids.sort().join('')]), [['x', 'abc'], ['y', 'def']]);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

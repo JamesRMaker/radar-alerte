@@ -22,6 +22,27 @@ import java.util.List;
 class PdfMots {
     private static boolean pret = false;
 
+    /**
+     * Texte de toutes les pages d'un PDF (factures sur plusieurs pages : le total est souvent à la fin).
+     * Les pages sont séparées par un saut de page. Vide si le PDF est un scan sans texte.
+     */
+    static String texte(Context ctx, File f) {
+        try {
+            if (!pret) { PDFBoxResourceLoader.init(ctx.getApplicationContext()); pret = true; }
+            try (PDDocument doc = PDDocument.load(f)) {
+                doc.setAllSecurityToBeRemoved(true);
+                PDFTextStripper s = new PDFTextStripper();
+                s.setSortByPosition(true);
+                s.setStartPage(1);
+                s.setEndPage(Math.min(doc.getNumberOfPages(), 15));
+                s.setPageEnd("\n\f\n");
+                return s.getText(doc);
+            }
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
     static String extraire(Context ctx, File f) throws Exception {
         if (!pret) { PDFBoxResourceLoader.init(ctx.getApplicationContext()); pret = true; }
         JSONArray out = new JSONArray();

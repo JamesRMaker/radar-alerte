@@ -482,6 +482,29 @@ public class MainActivity extends Activity {
                 js("App.onRelu(" + JSONObject.quote(fichier) + "," + JSONObject.quote(texte == null ? "" : texte) + ")"));
         }
 
+        /** Relit plusieurs documents d'un coup (factures PDF lues avant la lecture de toutes les pages). */
+        @JavascriptInterface
+        public void relireTout(String fichiersJson) {
+            new Thread(() -> {
+                JSONArray out = new JSONArray();
+                try {
+                    JSONArray a = new JSONArray(fichiersJson);
+                    for (int i = 0; i < a.length(); i++) {
+                        String nom = a.getString(i);
+                        File f = store.doc(nom);
+                        if (!f.exists()) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("file", nom);
+                        o.put("text", Ocr.lireBloquant(MainActivity.this, f));
+                        out.put(o);
+                        final int n = i + 1, total = a.length();
+                        js("App.lecture(true,'Lecture des factures : " + n + " / " + total + "')");
+                    }
+                } catch (Exception ignored) { }
+                js("App.onReluTous(" + out + ")");
+            }).start();
+        }
+
         /** Dossier pour l'expert-comptable : un tableau CSV + les justificatifs, en un seul zip. */
         @JavascriptInterface
         public void exporterComptable(String nomZip, String csv, String fichiersJson) {

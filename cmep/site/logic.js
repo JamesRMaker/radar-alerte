@@ -556,15 +556,15 @@
   }
 
   // ------------------------------------------------------------------ factures (texte lu sur la photo)
-  const RE_MONTANT = /(?:^|[^\d,.])(\d{1,3}(?:[  .]\d{3})+|\d+)[,.](\d{2})(?![\d%])/g;
+  const RE_MONTANT = /(?:^|[^\d,.])(\d{1,3}(?:[  .]\d{3})+|\d+)[,.](\d{2})(?![\d%]|[.,\/-]\d)/g;
 
-  function montantsDe(ligne) {
+  function montantsDe(ligne, zero) {
     const out = [];
     let m;
     RE_MONTANT.lastIndex = 0;
     while ((m = RE_MONTANT.exec(ligne))) {
       const v = parseFloat(m[1].replace(/[  .]/g, '') + '.' + m[2]);
-      if (!isNaN(v) && v > 0 && v < 1e6) out.push(v);
+      if (!isNaN(v) && (v > 0 || zero && v === 0) && v < 1e6) out.push(v);
     }
     return out;
   }
@@ -585,6 +585,15 @@
   }
 
   /** À partir du texte d'une facture : montant TTC, date, fournisseur, TVA. */
+  const MARQUES = [
+    ['Free Mobile', /MOBILE\.FREE\.FR|FREE MOBILE/], ['Free', /FREE\.FR|FREEBOX|FREE TELECOM/], ['HelloDoc', /HELLODOC/],
+    ['Orange', /\bORANGE\b/], ['SFR', /\bSFR\b/], ['Bouygues Telecom', /BOUYGUES TELECOM/], ['EDF', /\bEDF\b/], ['Engie', /\bENGIE\b/],
+    ['Modjo Fit Club', /MODJO/], ['Doctolib', /DOCTOLIB/], ['Robé Médical', /ROBE[- ]?MEDICAL|ROBE-MATERIEL/], ['MACSF', /\bMACSF\b/],
+    ['Maison Médicale Santé Pasteur', /SANTE PASTEUR/], ['Cdiscount', /CDISCOUNT/], ['Amazon', /\bAMAZON\b/],
+  ];
+  /** Mots qui annoncent ce fournisseur dans un libellé bancaire. */
+  const LIBELLES_MARQUE = { 'HelloDoc': /HELLODOC|IMAGINE|\bCGM\b/, 'Free Mobile': /FREE MOBILE|\bFM\b/, 'Free': /\bFREE\b/, 'Maison Médicale Santé Pasteur': /PASTEUR|MAISON MEDICALE/, 'Robé Médical': /ROBE/, 'Modjo Fit Club': /MODJO/ };
+
   function lireFacture(texte, aujourdhui) {
     const lignes = String(texte || '').split(/\n/).map(l => l.trim()).filter(Boolean);
     const res = { amount: null, date: null, vendor: '', tva: null };
@@ -597,8 +606,8 @@
     for (const re of prio) {
       for (let i = 0; i < U.length; i++) {
         if (!re.test(U[i]) || /SOUS[- ]?TOTAL|\bHT\b|H\.T|TVA/.test(U[i]) && !/TTC/.test(U[i])) continue;
-        let v = montantsDe(lignes[i]);
-        if (!v.length && i + 1 < lignes.length) v = montantsDe(lignes[i + 1]);
+        let v = montantsDe(lignes[i], true);
+        if (!v.length && i + 1 < lignes.length) v = montantsDe(lignes[i + 1], true);
         if (v.length) { res.amount = Math.max(...v); break outer; }
       }
     }
@@ -622,7 +631,10 @@
     const bon = candidats.find(c => c.bon) || candidats[0];
     if (bon) res.date = bon.d;
 
-    // Fournisseur : première ligne qui ressemble à un nom
+    // Fournisseur : d'abord les fournisseurs connus, sinon la première ligne qui ressemble à un nom
+    const tout = ' ' + U.join(' ') + ' ';
+    const marque = MARQUES.find(([, re]) => re.test(tout));
+    if (marque) { res.vendor = marque[0]; return res; }
     const exclus = /^(FACTURE|TICKET|RECU|DEVIS|DATE|N[°O]|CLIENT|PAGE|TEL|T[EÉ]L[EÉ]PHONE|SIRET|SIREN|TVA|ADRESSE|WWW|HTTP|BON|COMMANDE|DUPLICATA|ORIGINAL|BIENVENUE|MERCI)/;
     for (let i = 0; i < Math.min(8, U.length); i++) {
       const l = lignes[i];
@@ -642,6 +654,56 @@
       .filter(x => x.ecart <= 45)
       .sort((a, b) => a.ecart - b.ecart)
       .map(x => x.o);
+  }
+
+  /** Le libellé bancaire évoque-t-il ce fournisseur ? */
+  function libelleDe(o, vendeur) {
+    const l = ' ' + sansAccents(o.label || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ';
+    if (LIBELLES_MARQUE[vendeur]) return LIBELLES_MARQUE[vendeur].test(l);
+    const m = sansAccents(vendeur || '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').split(/\s+/).find(x => x.length >= 3);
+    return !!m && l.includes(' ' + m + ' ');
+  }
+
+  /**
+   * Prélèvements qui regroupent plusieurs factures du même fournisseur (Free : 3 lignes par compte,
+   * HelloDoc…) : la somme de 2 à 4 factures non rattachées tombe sur le montant prélevé.
+   * docs : [{ id, fac }] ; renvoie [{ op, ids }].
+   */
+  function correspondancesGroupe(ops, docs) {
+    const libres = docs.filter(d => d.fac && d.fac.amount > 0 && d.fac.date && d.fac.vendor);
+    const pris = new Set(), out = [];
+    const jour = s => Date.parse(s) / 864e5;
+    ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
+      const cible = Math.abs(o.amount), jo = jour(o.date);
+      const parVendeur = {};
+      libres.forEach(d => {
+        if (pris.has(d.id) || !libelleDe(o, d.fac.vendor)) return;
+        const e = jo - jour(d.fac.date);
+        if (e < -5 || e > 40 || d.fac.amount > cible + 0.05) return;
+        (parVendeur[d.fac.vendor] = parVendeur[d.fac.vendor] || []).push({ d, e });
+      });
+      let meilleur = null;
+      Object.values(parVendeur).forEach(c => {
+        c = c.sort((a, b) => a.e - b.e).slice(0, 14);
+        const essai = (debut, choix, somme) => {
+          if (choix.length >= 2 && Math.abs(somme - cible) < 0.05) {
+            const ec = choix.reduce((s, x) => s + Math.abs(x.e), 0);
+            if (!meilleur || choix.length < meilleur.choix.length || choix.length === meilleur.choix.length && ec < meilleur.ec) meilleur = { choix: choix.slice(), ec };
+          }
+          if (choix.length === 4) return;
+          for (let i = debut; i < c.length; i++) {
+            if (somme + c[i].d.fac.amount > cible + 0.05) continue;
+            choix.push(c[i]); essai(i + 1, choix, somme + c[i].d.fac.amount); choix.pop();
+          }
+        };
+        essai(0, [], 0);
+      });
+      if (meilleur) {
+        meilleur.choix.forEach(x => pris.add(x.d.id));
+        out.push({ op: o, ids: meilleur.choix.map(x => x.d.id) });
+      }
+    });
+    return out;
   }
 
   // ------------------------------------------------------------------ exercices et totaux
@@ -898,7 +960,7 @@
   }
 
   const API = {
-    categorieContrat, lieeAuContrat,
+    categorieContrat, lieeAuContrat, correspondancesGroupe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,

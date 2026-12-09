@@ -31,39 +31,30 @@ class Ocr {
     private static TextRecognizer lecteur;
 
     static void lire(Context ctx, File f, Fin fin) {
-        new Thread(() -> {
-            try {
-                InputImage img;
-                if (f.getName().toLowerCase().endsWith(".pdf")) {
-                    Bitmap b = premierePage(f);
-                    if (b == null) { fin.texte(""); return; }
-                    img = InputImage.fromBitmap(b, 0);
-                } else {
-                    img = InputImage.fromFilePath(ctx, Uri.fromFile(f));
-                }
-                if (lecteur == null) lecteur = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                lecteur.process(img)
-                    .addOnSuccessListener(t -> fin.texte(t.getText()))
-                    .addOnFailureListener(e -> fin.texte(""));
-            } catch (Throwable e) {
-                fin.texte("");
-            }
-        }).start();
+        new Thread(() -> fin.texte(lireBloquant(ctx, f))).start();
     }
 
-    /** Même lecture, mais en attendant le résultat (à appeler hors du fil principal). */
+    /**
+     * Texte d'une facture, en attendant le résultat (à appeler hors du fil principal).
+     * PDF : d'abord le texte du fichier, toutes pages (exact, et le total des factures de plusieurs
+     * pages comme HelloDoc est souvent à la fin) ; si c'est un scan, lecture des 3 premières pages.
+     */
     static String lireBloquant(Context ctx, File f) {
         try {
-            InputImage img;
-            if (f.getName().toLowerCase().endsWith(".pdf")) {
-                Bitmap b = premierePage(f);
-                if (b == null) return "";
-                img = InputImage.fromBitmap(b, 0);
-            } else {
-                img = InputImage.fromFilePath(ctx, Uri.fromFile(f));
-            }
             if (lecteur == null) lecteur = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-            return Tasks.await(lecteur.process(img)).getText();
+            if (f.getName().toLowerCase().endsWith(".pdf")) {
+                String t = PdfMots.texte(ctx, f);
+                if (t.replaceAll("[^A-Za-z0-9]", "").length() >= 40) return t;
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < 3; i++) {
+                    Bitmap b = page(f, i);
+                    if (b == null) break;
+                    sb.append(Tasks.await(lecteur.process(InputImage.fromBitmap(b, 0))).getText()).append("\n\f\n");
+                    b.recycle();
+                }
+                return sb.toString();
+            }
+            return Tasks.await(lecteur.process(InputImage.fromFilePath(ctx, Uri.fromFile(f)))).getText();
         } catch (Throwable e) {
             return "";
         }
@@ -100,12 +91,12 @@ class Ocr {
         }
     }
 
-    /** Première page du PDF en image (environ 1700 pixels de large, fond blanc). */
-    private static Bitmap premierePage(File f) {
+    /** Une page du PDF en image (environ 1700 pixels de large, fond blanc), null s'il n'y en a pas. */
+    private static Bitmap page(File f, int n) {
         try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
              PdfRenderer r = new PdfRenderer(pfd)) {
-            if (r.getPageCount() == 0) return null;
-            try (PdfRenderer.Page p = r.openPage(0)) {
+            if (n >= r.getPageCount()) return null;
+            try (PdfRenderer.Page p = r.openPage(n)) {
                 float echelle = 1700f / Math.max(1, p.getWidth());
                 int w = Math.round(p.getWidth() * echelle), h = Math.round(p.getHeight() * echelle);
                 Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
