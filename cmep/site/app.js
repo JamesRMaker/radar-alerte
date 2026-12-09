@@ -508,6 +508,16 @@
   ];
   const DOSSIER = {}; DOSSIERS.forEach(x => { DOSSIER[x.id] = x; });
   const dossierDe = d => d.dossier || 'facture';
+  /** Dernier jour couvert par les relevés importés. */
+  const finReleves = () => D.ops.reduce((m, o) => o.src === 'releve' && o.date > m ? o.date : m, '');
+  /** Facture sans rien à rapprocher : 0 €, ou émise trop récemment pour être déjà sur un relevé. */
+  function attenteFacture(d) {
+    if (!d.fac) return '';
+    if (d.fac.amount === 0) return 'zero';
+    const fin = finReleves();
+    if (fin && d.fac.date && Date.parse(d.fac.date) > Date.parse(fin) - 3 * 864e5) return 'attente';
+    return '';
+  }
   const titreDoc = d => d.titre || (dossierDe(d) === 'facture' && d.fac && d.fac.vendor) || d.name || 'Document';
   const joursAvant = date => date ? Math.round((Date.parse(date) - Date.parse(auj())) / 864e5) : null;
   /** Date limite pour résilier un contrat (échéance moins le préavis). */
@@ -535,9 +545,9 @@
 
   let filtreDocs = 'tous', rechercheDocs = '';
   function vDocuments(m) {
-    const libres = D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && !d.doublonDe);
+    const libres = D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && !d.doublonDe && !attenteFacture(d));
     let liste = D.docs.slice().sort((a, b) => (a.added || '') < (b.added || '') ? 1 : -1);
-    if (filtreDocs === 'libres') liste = liste.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && !d.doublonDe);
+    if (filtreDocs === 'libres') liste = liste.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && !d.doublonDe && !attenteFacture(d));
     else if (filtreDocs === 'dext') liste = aEnvoyerDext().slice().reverse();
     else if (DOSSIER[filtreDocs]) liste = liste.filter(d => dossierDe(d) === filtreDocs);
     const q = L.sansAccents(rechercheDocs).toLowerCase();
@@ -562,7 +572,8 @@
       if (ds === 'facture') {
         const o = opDuDoc(d.id);
         sous = `${d.fac && d.fac.amount ? eur(d.fac.amount) : '—'} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}`;
-        etat = `<div class="etat ${o || d.doublonDe ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : d.doublonDe ? '♊ Doublon' : '⚠️ Non rattachée'}${d.dext ? ' · 📤 Dext' : ''}</div>`;
+        const at = o ? '' : attenteFacture(d);
+        etat = `<div class="etat ${o || d.doublonDe || at ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : d.doublonDe ? '♊ Doublon' : at === 'zero' ? '0 € · rien à payer' : at === 'attente' ? '⏳ Prochain relevé' : '⚠️ Non rattachée'}${d.dext ? ' · 📤 Dext' : ''}</div>`;
       } else if (ds === 'contrat') {
         const c = d.contrat || {};
         sous = c.echeance ? 'Échéance ' + dfr(c.echeance) : (c.fournisseur ? esc(c.fournisseur) : 'Contrat');
@@ -692,8 +703,19 @@
       h += `<div class="carte"><h2>Rattachée à</h2>${ligneOp(o)}<button class="btn clair mini" id="dDetacher">Détacher</button></div>`;
     } else {
       h += `<div class="carte"><h2>Rattacher à une opération</h2>`;
-      if (cands.length) h += `<p class="petit">Opérations du relevé avec le même montant :</p>` + cands.map(c => `<div style="display:flex;gap:6px;align-items:center">${ligneOp(c).replace('class="op"', 'class="op" style="flex:1"')}<button class="btn mini" data-lier="${c.id}">Lier</button></div>`).join('');
+      if (cands.length) h += `<p class="petit">Opérations du relevé avec le même montant :</p>` + cands.map(c => `<div style="display:flex;gap:6px;align-items:center">${ligneOp(c).replace('class="op"', 'class="op" style="flex:1;min-width:0"')}<button class="btn mini" data-lier="${c.id}">Lier</button></div>`).join('');
       else h += `<p class="petit">Aucune ligne du relevé ne correspond${fac.amount ? ' à ' + eur(fac.amount) : ''} pour l'instant. Elle sera rattachée automatiquement à l'import du prochain relevé.</p>`;
+      const jd = fac.date ? Date.parse(fac.date) : null;
+      const memes = !fac.vendor || jd == null ? [] : D.ops.filter(x => x.amount < 0 && !cands.includes(x) && L.libelleDe(x, fac.vendor) && Math.abs(Date.parse(x.date) - jd) <= 60 * 864e5)
+        .sort((a, b) => Math.abs(Date.parse(a.date) - jd) - Math.abs(Date.parse(b.date) - jd)).slice(0, 4);
+      if (memes.length) h += `<p class="petit" style="margin-top:10px">Prélèvements ${esc(fac.vendor)} proches de cette date :</p>` + memes.map(c => {
+        const ecart = Math.abs(c.amount) - (fac.amount || 0);
+        const pourquoi = (c.docs || []).length ? `déjà ${(c.docs || []).length} justificatif${(c.docs || []).length > 1 ? 's' : ''}` : Math.abs(ecart) >= 0.015 ? `montant différent (${ecart > 0 ? '+' : ''}${eur(ecart)})` : 'même montant';
+        return `<div style="display:flex;gap:6px;align-items:center">${ligneOp(c).replace('class="op"', 'class="op" style="flex:1;min-width:0"')}<button class="btn mini" data-lier="${c.id}">Lier</button></div><p class="tres-petit" style="margin:-4px 0 6px">${pourquoi}</p>`;
+      }).join('');
+      const at = attenteFacture(d);
+      if (at === 'zero') h += `<p class="petit vert">Facture à 0 € : rien n'a été prélevé, pas besoin de la rattacher.</p>`;
+      else if (at === 'attente') h += `<p class="petit">⏳ Émise après le ${dfr(finReleves())} (fin du dernier relevé importé) : elle sera rattachée avec le prochain relevé.</p>`;
       h += `<button class="btn plein" id="dCreer">➕ Créer une dépense avec cette facture</button>
         <p class="tres-petit">Par exemple si elle a été payée en espèces ou avec une autre carte.</p></div>`;
     }
