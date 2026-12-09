@@ -797,7 +797,8 @@
 
   let lot = null;   // import d'un ZIP de factures (Dext)
   function onDocumentLot(info) {
-    lot = lot || { ids: [], lies: 0, doublons: 0 };
+    // le ZIP va dans le dossier d'où il a été importé (Contrats, Statuts…), Factures sinon
+    lot = lot || { ids: [], lies: 0, doublons: 0, dossier: opPourDoc ? 'facture' : (dossierPourDoc || 'facture') };
     const texte = info.text || '';
     // même facture déjà présente (ZIP importé deux fois) : on ne la garde pas en double
     if (texte.length > 30 && D.docs.some(x => x.text && x.text.slice(0, 600) === texte.slice(0, 600))) {
@@ -806,10 +807,16 @@
       return;
     }
     const fac = L.lireFacture(texte, auj());
-    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 4000), fac, dossier: 'facture', lot: info.zip || '' };
+    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 4000), fac, dossier: lot.dossier, lot: info.zip || '' };
     D.docs.push(d);
-    const c = L.correspondances(D.ops, fac);
-    if (c.length === 1 && fac.date) { rattacher(d.id, c[0].id); lot.lies++; }
+    if (lot.dossier === 'facture') {
+      const c = L.correspondances(D.ops, fac);
+      if (c.length === 1 && fac.date) { rattacher(d.id, c[0].id); lot.lies++; }
+    } else {
+      d.titre = String(info.name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+      if (lot.dossier === 'contrat') d.contrat = { fournisseur: fac.vendor || '' };
+      else if (fac.date) d.dateDoc = fac.date;
+    }
     lot.ids.push(d.id);
     enregistrer();
   }
@@ -818,8 +825,18 @@
     const r = lot || { ids: [], lies: 0, doublons: 0 };
     lot = null;
     dessiner();
-    if (!n) { bulle('Aucune facture (PDF ou image) trouvée dans ce ZIP'); return; }
+    if (!n) { bulle('Aucun document (PDF ou image) trouvé dans ce ZIP'); return; }
     const ids = r.ids;
+    if (r.dossier && r.dossier !== 'facture') {
+      const lib = DOSSIER[r.dossier].label;
+      ouvrir(entete('Documents importés') + `<div class="carte">
+        <p>${DOSSIER[r.dossier].ico} <b>${ids.length}</b> document${ids.length > 1 ? 's' : ''} ajouté${ids.length > 1 ? 's' : ''} dans Documents → ${esc(lib)}.</p>
+        ${r.doublons ? `<p>${r.doublons} déjà présent${r.doublons > 1 ? 's' : ''}, ignoré${r.doublons > 1 ? 's' : ''}.</p>` : ''}</div>
+        <button class="btn plein" id="lOk">OK</button>`, f => {
+        f.querySelector('#lOk').onclick = () => { fermer(); filtreDocs = r.dossier; aller('documents'); };
+      });
+      return;
+    }
     ouvrir(entete('Factures importées') + `<div class="carte">
       <p>🧾 <b>${ids.length}</b> facture${ids.length > 1 ? 's' : ''} ajoutée${ids.length > 1 ? 's' : ''} dans Documents → Factures.</p>
       ${r.lies ? `<p>📎 ${r.lies} rattachée${r.lies > 1 ? 's' : ''} automatiquement à ${r.lies > 1 ? 'leur' : 'sa'} ligne de relevé.</p>` : ''}
