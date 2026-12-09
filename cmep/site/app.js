@@ -389,6 +389,7 @@
       <div id="similaires"></div>
       <label class="champ">Note<textarea id="fNote" rows="2" placeholder="Facultatif">${esc(o.note || '')}</textarea></label>
       <h3>Justificatifs</h3>
+      ${o.manque && (o.docs || []).length ? `<p class="petit orange">⚠️ Il manque une facture de ${eur(o.manque)}${o.manqueLignes && o.manqueLignes.length ? ' (ligne ' + o.manqueLignes.map(l => l.replace(/(\d\d)(?=\d)/g, '$1 ')).join(', ') + ')' : ''} pour justifier tout le prélèvement.</p>` : ''}
       <div class="vignettes">${docs.map(d => vignette(d)).join('') || '<span class="petit">Aucun justificatif.</span>'}</div>
       <div class="rangee"><button class="btn clair mini" id="jPhoto">📷 Photo</button><button class="btn clair mini" id="jFichier">📄 Fichier</button><button class="btn clair mini" id="jListe">🔗 Existant</button></div>
       <button class="btn or plein" id="fOk">Enregistrer</button>
@@ -951,8 +952,9 @@
     factures.forEach(d => {
       if (!d.text || !d.fac) return;
       const f2 = L.lireFacture(d.text, auj());
-      if (f2.vendor && f2.vendor !== d.fac.vendor && /^(Free|HelloDoc|Orange|SFR|Bouygues|EDF|Engie|Modjo|Doctolib|Robé|MACSF|Maison|Cdiscount|Amazon)/.test(f2.vendor)) d.fac.vendor = f2.vendor;
+      if (f2.vendor && f2.vendor !== d.fac.vendor && /^(Free|HelloDoc|Orange|SFR|Bouygues|EDF|Engie|Modjo|Doctolib|Robé|MACSF|SCI Maison|Cdiscount|Amazon)/.test(f2.vendor)) d.fac.vendor = f2.vendor;
       if (f2.numero && !d.fac.numero) d.fac.numero = f2.numero;
+      ['ligne', 'compte', 'recap', 'lignes'].forEach(k => { if (f2[k] != null) d.fac[k] = f2[k]; });
     });
     // même facture importée deux fois : on n'en garde qu'une à rattacher
     const dbl = L.doublons(factures, d => !!opDuDoc(d.id));
@@ -960,8 +962,16 @@
     const libresF = () => factures.filter(d => !opDuDoc(d.id) && !d.doublonDe && d.fac && d.fac.amount);
     let seuls = 0, groupes = 0, factures2 = 0;
     L.affecter(D.ops, libresF()).forEach(p => { p.op.docs = (p.op.docs || []).concat(p.id); seuls++; });
-    L.correspondancesGroupe(D.ops, libresF()).forEach(g => {
+    // factures listées dans un récapitulatif (Free multilignes) déjà rattaché : même prélèvement
+    const rattaches = factures.filter(d => d.fac && d.fac.recap).map(d => ({ d, op: opDuDoc(d.id) })).filter(x => x.op);
+    L.couvertes(rattaches, libresF()).forEach(p => { p.op.docs.push(p.id); seuls++; });
+    L.correspondancesGroupe(D.ops, libresF(), L.comptesLignes(factures)).forEach(g => {
       g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures2 += g.ids.length;
+    });
+    // une facture de ligne manque (Free) : on rattache les autres et on note ce qui manque
+    L.groupesPartiels(D.ops, libresF(), L.comptesLignes(factures)).forEach(g => {
+      g.op.docs = (g.op.docs || []).concat(g.ids); g.op.manque = g.manque; g.op.manqueLignes = g.lignes;
+      groupes++; factures2 += g.ids.length;
     });
     enregistrer();
     return { seuls, groupes, factures: factures2, doublons: Object.keys(dbl).length };

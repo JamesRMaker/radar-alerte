@@ -243,5 +243,18 @@ eq('HelloDoc mois par mois', L.affecter([hop('o1', '2026-09-21'), hop('o2', '202
   [hdf('aout', '2026-08-31', '8231338000'), hdf('sept', '2026-09-30', '8231344827'), hdf('oct', '2026-10-31', '8231350479')]).map(p => p.op.id + '=' + p.id).sort(), ['o1=aout', 'o2=sept', 'o3=oct']);
 eq('sans numéro : le plus proche après la facture', L.affecter([hop('a', '2026-10-21'), hop('b', '2026-11-21')], [hdf('oct', '2026-10-31')]).map(p => p.op.id), ['b']);
 eq('doublons', L.doublons([hdf('x1', '2026-09-30', '8231344827'), hdf('x2', '2026-09-30', '8231344827'), hdf('y', '2026-10-31', '8231350479')], d => d.id === 'x2'), { x1: 'x2' });
+// quittance de loyer à l'anglaise : « 1,242.00 € » (pas le loyer seul 915.50)
+eq('quittance', [L.lireFacture('QUITTANCE OCTOBRE 2026\nDE SCI MMSP\nLoyer 915.50 €\nCharges 326.50 €\nLoyer charges comprises 1,242.00 €\nTOTAL PAYÉ\n1,242.00 €', '2026-12-09').amount, L.lireFacture('Loyer 915,50 €\nLoyer charges comprises 1 252,00 €\nTOTAL PAYÉ\n1 252,00 €', '2026-12-09').amount], [1242, 1252]);
+// Free : récapitulatif multilignes (le total prélevé) puis les factures de ligne qu'il cite
+const rc = L.lireFacture('Site Internet : http://mobile.free.fr\nRECAPITULATIF MULTILIGNES GROUPE CMEP\nIdentifiant : 14065325\nDate : 8 avril 2026\nRÉCAPITULATIF No 2570084675\nMontant en e TTC\n2570084672\n07 82 41 46 82 14065325 08-04-2026 25.99\n2570084673\n07 82 60 70 33 29943767 29-03-2026 15.99\nSous-total 31.98\nTOTAL* 57.97', '2026-12-09');
+eq('récapitulatif Free', [rc.amount, rc.recap, rc.compte, rc.lignes.join(',')], [57.97, true, '14065325', '0782414682,0782607033']);
+const fl = (id, ligne, date, amount, numero) => ({ id, fac: { vendor: 'Free Mobile', ligne, date, amount, numero } });
+const cpts = { '0782414682': 'B', '0782607033': 'B', '0782903819': 'B', '0677707984': 'A', '0749323278': 'A', '0766457788': 'A' };
+eq('lignes d un autre compte exclues', L.correspondancesGroupe([{ id: 'a', date: '2026-04-12', label: 'Prlv Free Mobile ++FM-A-2', amount: -41.98, docs: [] }].map(o => (o.label = o.label.replace('FM-A', 'FM-111111'), o)),
+  [fl('b1', '0782414682', '2026-04-08', 25.99), fl('b2', '0782607033', '2026-03-29', 15.99), fl('a1', '0677707984', '2026-04-08', 2), fl('a2', '0749323278', '2026-03-24', 19.99), fl('a3', '0766457788', '2026-03-29', 19.99)],
+  { '0782414682': '222222', '0782607033': '222222', '0677707984': '111111', '0749323278': '111111', '0766457788': '111111' }).map(g => g.ids.sort().join('')), ['a1a2a3']);
+eq('facture couverte par le récapitulatif', L.couvertes([{ op: { id: 'p' }, d: { fac: { recap: true }, text: 'TOTAL 57.97 2570084672 07 82 41 46 82' } }], [fl('x', '0782414682', '2026-04-08', 25.99, '2570084672'), fl('y', '0782607033', '2026-03-29', 15.99, '2570084999')]).map(p => p.id), ['x']);
+eq('facture manquante', L.groupesPartiels([{ id: 'o', date: '2026-10-12', label: 'Prlv Free Mobile ++FM-222222-2', amount: -47.99, docs: [] }], [fl('x', '0782414682', '2026-10-08', 16.01), fl('y', '0782607033', '2026-09-29', 15.99), fl('z', '0782903819', '2026-10-13', 15.99)],
+  { '0782414682': '222222', '0782607033': '222222', '0782903819': '222222' }).map(g => [g.ids.join(''), g.manque, g.lignes.join()]), [['xy', 15.99, '0782903819']]);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

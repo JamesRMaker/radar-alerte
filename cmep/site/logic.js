@@ -556,14 +556,14 @@
   }
 
   // ------------------------------------------------------------------ factures (texte lu sur la photo)
-  const RE_MONTANT = /(?:^|[^\d,.])(\d{1,3}(?:[  .]\d{3})+|\d+)[,.](\d{2})(?![\d%]|[.,\/-]\d)/g;
+  const RE_MONTANT = /(?:^|[^\d,.])(\d{1,3}(?:[  .,]\d{3})+|\d+)[,.](\d{2})(?![\d%]|[.,\/-]\d)/g;
 
   function montantsDe(ligne, zero) {
     const out = [];
     let m;
     RE_MONTANT.lastIndex = 0;
     while ((m = RE_MONTANT.exec(ligne))) {
-      const v = parseFloat(m[1].replace(/[  .]/g, '') + '.' + m[2]);
+      const v = parseFloat(m[1].replace(/[  .,]/g, '') + '.' + m[2]);
       if (!isNaN(v) && (v > 0 || zero && v === 0) && v < 1e6) out.push(v);
     }
     return out;
@@ -589,10 +589,10 @@
     ['Free Mobile', /MOBILE\.FREE\.FR|FREE MOBILE/], ['Free', /FREE\.FR|FREEBOX|FREE TELECOM/], ['HelloDoc', /HELLODOC/],
     ['Orange', /\bORANGE\b/], ['SFR', /\bSFR\b/], ['Bouygues Telecom', /BOUYGUES TELECOM/], ['EDF', /\bEDF\b/], ['Engie', /\bENGIE\b/],
     ['Modjo Fit Club', /MODJO/], ['Doctolib', /DOCTOLIB/], ['Robé Médical', /ROBE[- ]?MEDICAL|ROBE-MATERIEL/], ['MACSF', /\bMACSF\b/],
-    ['Maison Médicale Santé Pasteur', /SANTE PASTEUR/], ['Cdiscount', /CDISCOUNT/], ['Amazon', /\bAMAZON\b/],
+    ['SCI Maison Médicale Santé Pasteur', /SANTE PASTEUR|SCI MMSP/], ['Cdiscount', /CDISCOUNT/], ['Amazon', /\bAMAZON\b/],
   ];
   /** Mots qui annoncent ce fournisseur dans un libellé bancaire. */
-  const LIBELLES_MARQUE = { 'HelloDoc': /HELLODOC|IMAGINE|\bCGM\b/, 'Free Mobile': /FREE MOBILE|\bFM\b/, 'Free': /\bFREE\b/, 'Maison Médicale Santé Pasteur': /PASTEUR|MAISON MEDICALE/, 'Robé Médical': /ROBE/, 'Modjo Fit Club': /MODJO/ };
+  const LIBELLES_MARQUE = { 'HelloDoc': /HELLODOC|IMAGINE|\bCGM\b/, 'Free Mobile': /FREE MOBILE|\bFM\b/, 'Free': /\bFREE\b/, 'SCI Maison Médicale Santé Pasteur': /PASTEUR|MAISON MEDICAL|MMSP/, 'Robé Médical': /ROBE/, 'Modjo Fit Club': /MODJO/ };
 
   function lireFacture(texte, aujourdhui) {
     const lignes = String(texte || '').split(/\n/).map(l => l.trim()).filter(Boolean);
@@ -600,14 +600,24 @@
     if (!lignes.length) return res;
     const U = lignes.map(l => sansAccents(l).toUpperCase());
 
+    // Free et autres opérateurs : numéro de ligne, identifiant de compte, récapitulatif multilignes
+    const tel = t => t.replace(/\D/g, '');
+    for (const u of U) { const m = u.match(/LIGNE\s*:\s*(0\d(?:\s?\d\d){4})/); if (m) { res.ligne = tel(m[1]); break; } }
+    for (const u of U) { const m = u.match(/IDENTIFIANT\s*:\s*(\d{6,})/); if (m) { res.compte = m[1]; break; } }
+    if (U.some(u => /RECAPITULATIF\s+MULTILIGNES/.test(u))) {
+      res.recap = true;
+      res.lignes = [...new Set(U.flatMap(u => (u.match(/\b0[67](?:\s?\d\d){4}\b/g) || []).map(tel)))];
+    }
     // Numéro de facture (souvent repris dans le libellé du prélèvement : « No.8231350479 »)
     for (const u of U) {
       const m = u.match(/FACTURE\s*(?::\s*)?(?:N\s*[°O]\.?|NO\.?|NUMERO|#)\s*:?\s*([A-Z0-9][A-Z0-9-]{4,})/);
       if (m && /\d{4}/.test(m[1])) { res.numero = m[1]; break; }
+      const r = u.match(/RECAPITULATIF\s*N[O°]\.?\s*(\d{6,})/);
+      if (r) { res.numero = r[1]; break; }
     }
 
     // Montant : on cherche d'abord les mots qui annoncent le total
-    const prio = [/NET\s*A\s*PAYER/, /TOTAL\s*T\.?T\.?C/, /MONTANT\s*T\.?T\.?C/, /TOTAL\s*A\s*PAYER/, /RESTE\s*A\s*PAYER/, /MONTANT\s*(DU|A\s*REGLER|REGLE|PAYE)/, /\bTTC\b/, /\bTOTAL\b(?!\s*H\.?T)/, /\bA\s*PAYER\b/, /\bMONTANT\b/, /\bCB\b|CARTE BANCAIRE|PAIEMENT/];
+    const prio = [/NET\s*A\s*PAYER/, /^TOTAL\s*\*?\s*(?:\d|$)/, /TOTAL\s*PAYE\b/, /CHARGES\s*COMPRISES/, /TOTAL\s*T\.?T\.?C/, /MONTANT\s*T\.?T\.?C/, /TOTAL\s*A\s*PAYER/, /RESTE\s*A\s*PAYER/, /MONTANT\s*(DU|A\s*REGLER|REGLE|PAYE)/, /\bTTC\b/, /\bTOTAL\b(?!\s*H\.?T)/, /\bA\s*PAYER\b/, /\bMONTANT\b/, /\bCB\b|CARTE BANCAIRE|PAIEMENT/];
     outer:
     for (const re of prio) {
       for (let i = 0; i < U.length; i++) {
@@ -675,17 +685,67 @@
    * HelloDoc…) : la somme de 2 à 4 factures non rattachées tombe sur le montant prélevé.
    * docs : [{ id, fac }] ; renvoie [{ op, ids }].
    */
-  function correspondancesGroupe(ops, docs) {
-    const libres = docs.filter(d => d.fac && d.fac.amount > 0 && d.fac.date && d.fac.vendor);
+  /** Lignes de chaque compte multilignes, d'après les récapitulatifs : { '0782414682': '14065325', … }. */
+  function comptesLignes(docs) {
+    const out = {};
+    docs.forEach(d => { const f = d.fac; if (f && f.recap && f.compte) (f.lignes || []).forEach(l => { out[l] = f.compte; }); });
+    return out;
+  }
+
+  /** Factures dont le numéro figure dans un récapitulatif déjà rattaché : elles vont au même prélèvement. */
+  function couvertes(rattaches, libres) {
+    const out = [];
+    const pris = new Set();
+    rattaches.filter(x => x.d.fac && x.d.fac.recap && x.d.text).forEach(x => {
+      const t = ' ' + x.d.text.replace(/[^0-9]+/g, ' ') + ' ';
+      libres.forEach(d => {
+        const n = d.fac && d.fac.numero && d.fac.numero.replace(/\D/g, '');
+        if (!pris.has(d.id) && n && n.length >= 8 && t.includes(' ' + n + ' ')) { pris.add(d.id); out.push({ op: x.op, id: d.id }); }
+      });
+    });
+    return out;
+  }
+
+  /**
+   * Compte multilignes connu (« FM-14065325 » dans le libellé) mais une facture de ligne manque :
+   * on rattache celles qui sont là et on dit combien il manque. Renvoie [{ op, ids, manque, lignes }].
+   */
+  function groupesPartiels(ops, docs, comptes) {
+    const jour = s => Date.parse(s) / 864e5;
+    const pris = new Set(), out = [];
+    ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
+      const cpt = ((o.label || '').match(/FM-(\d{6,})/) || [])[1];
+      if (!cpt) return;
+      const lignes = Object.keys(comptes).filter(l => comptes[l] === cpt);
+      if (lignes.length < 2) return;
+      const ids = [], manquantes = [];
+      let somme = 0;
+      lignes.forEach(l => {
+        const c = docs.filter(d => !pris.has(d.id) && d.fac && !d.fac.recap && d.fac.ligne === l && d.fac.amount > 0 && d.fac.date)
+          .map(d => ({ d, e: jour(o.date) - jour(d.fac.date) })).filter(x => x.e >= 0 && x.e <= 40).sort((a, b) => a.e - b.e)[0];
+        if (c) { ids.push(c.d.id); somme += c.d.fac.amount; } else manquantes.push(l);
+      });
+      const manque = Math.round((Math.abs(o.amount) - somme) * 100) / 100;
+      if (ids.length && manquantes.length && manque > 0.05) { ids.forEach(i => pris.add(i)); out.push({ op: o, ids, manque, lignes: manquantes }); }
+    });
+    return out;
+  }
+
+  function correspondancesGroupe(ops, docs, comptes) {
+    comptes = comptes || comptesLignes(docs);
+    const libres = docs.filter(d => d.fac && d.fac.amount > 0 && d.fac.date && d.fac.vendor && !d.fac.recap);
     const pris = new Set(), out = [];
     const jour = s => Date.parse(s) / 864e5;
     ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
       const cible = Math.abs(o.amount), jo = jour(o.date);
       const parVendeur = {};
+      const cpt = ((o.label || '').match(/FM-(\d{6,})/) || [])[1];
       libres.forEach(d => {
         if (pris.has(d.id) || !libelleDe(o, d.fac.vendor)) return;
+        // ligne d'un autre compte multilignes que celui prélevé
+        if (cpt && d.fac.ligne && comptes[d.fac.ligne] && comptes[d.fac.ligne] !== cpt) return;
         const e = jo - jour(d.fac.date);
-        if (e < -5 || e > 40 || d.fac.amount > cible + 0.05) return;
+        if (e < 0 || e > 40 || d.fac.amount > cible + 0.05) return;   // un regroupement ne prend que des factures émises avant le prélèvement
         (parVendeur[d.fac.vendor] = parVendeur[d.fac.vendor] || []).push({ d, e });
       });
       let meilleur = null;
@@ -693,12 +753,13 @@
         c = c.sort((a, b) => a.e - b.e).slice(0, 14);
         const essai = (debut, choix, somme) => {
           if (choix.length >= 2 && Math.abs(somme - cible) < 0.05) {
-            const ec = choix.reduce((s, x) => s + Math.abs(x.e), 0);
+            const ec = choix.reduce((s, x) => s + (x.e >= 0 ? x.e : 100 - x.e), 0);   // une facture datée après le prélèvement est peu probable
             if (!meilleur || choix.length < meilleur.choix.length || choix.length === meilleur.choix.length && ec < meilleur.ec) meilleur = { choix: choix.slice(), ec };
           }
           if (choix.length === 4) return;
           for (let i = debut; i < c.length; i++) {
             if (somme + c[i].d.fac.amount > cible + 0.05) continue;
+            if (c[i].d.fac.ligne && choix.some(x => x.d.fac.ligne === c[i].d.fac.ligne)) continue;   // une facture par ligne et par mois
             choix.push(c[i]); essai(i + 1, choix, somme + c[i].d.fac.amount); choix.pop();
           }
         };
@@ -1010,7 +1071,7 @@
   }
 
   const API = {
-    categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons,
+    categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
