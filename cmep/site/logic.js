@@ -12,6 +12,7 @@
     { id: 'hon_pat', label: 'Honoraires patients (CB, chèques)', type: 'rec', ico: '💳' },
     { id: 'redevance_mea', label: 'Redevances SAS Médicale Esthetic', type: 'rec', ico: '💎' },
     { id: 'formation_rec', label: 'Formations obligatoires (revenus)', type: 'rec', ico: '🎓' },
+    // Recette en comptabilité ; pour l'impôt, c'est la part d'Hellodoc du Dr Mebrouk qui revient (remboursement de charges)
     { id: 'hellodoc_rec', label: 'Remboursements Hellodoc (Dr Mebrouk)', type: 'rec', ico: '🔄' },
     { id: 'retro_rec', label: 'Rétrocessions reçues', type: 'rec', ico: '🤝' },
     { id: 'autre_rec', label: 'Autres recettes', type: 'rec', ico: '➕' },
@@ -58,7 +59,7 @@
   /** Virement « SELARL » (hors Paymed / FSE) : mouvement de trésorerie entre les comptes de la société. */
   function virementSelarl(libelle) {
     const L = mots(libelle);
-    if (/ (PAYMED|FSE|PRLV|PRELEVEMENT|CB|CARTE|REMUNERATION|GERANT|GERANCE|DIVIDENDE|DIVIDENDES|SALAIRE) /.test(L)) return false;
+    if (/ (PAYMED|FSE|MEBROUK|HELLODOC|PRLV|PRELEVEMENT|CB|CARTE|REMUNERATION|GERANT|GERANCE|DIVIDENDE|DIVIDENDES|SALAIRE) /.test(L)) return false;
     return / (VIR|VIREMENT|VIRT) /.test(L) && / SELARL /.test(L);
   }
 

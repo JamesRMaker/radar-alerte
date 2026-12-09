@@ -206,5 +206,6 @@ eq('compte IBAN', [L.compteDe('IBAN : FR76 3006 6100 4100 0105 4300 142 BIC CMCI
 const vi = L.virementsInternes([{ id: 1, date: '2026-11-03', label: 'VIR SELARL', amount: -800, compte: 'A' }, { id: 2, date: '2026-11-04', label: 'VIR RECU', amount: 800, compte: 'B' }, { id: 3, date: '2026-11-04', label: 'X', amount: 800, compte: 'A' }]);
 eq('virements internes', vi.map(([a, b]) => [a.id, b.id]), [[1, 2]]);
 eq('catégorie Paymed', L.categoriser('VIR SEPA PAYMED FSE', 1500), 'hon_caisse');
+eq('Mebrouk', ['VIR ME MEBROUK', 'VIR SELARL MEBROUK REMBT HELLODOC'].map(x => L.categoriser(x, 150)), ['hellodoc_rec', 'hellodoc_rec']);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);
