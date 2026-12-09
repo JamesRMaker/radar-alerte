@@ -119,6 +119,19 @@ class Store {
         return f;
     }
 
+    /** Copie d'un justificatif avec un nom lisible, pour l'envoyer en pièce jointe. */
+    File copiePourPartage(String fichier, String nom) throws Exception {
+        File dossier = new File(ctx.getCacheDir(), "partage");
+        dossier.mkdirs();
+        File src = doc(fichier);
+        String ext = src.getName().contains(".") ? src.getName().substring(src.getName().lastIndexOf('.')) : "";
+        String propre = nom.replaceAll("[^A-Za-z0-9 ._-]", "_");
+        if (!propre.toLowerCase().endsWith(ext.toLowerCase())) propre += ext;
+        File f = new File(dossier, propre);
+        try (InputStream in = new FileInputStream(src); OutputStream o = new FileOutputStream(f)) { copier(in, o); }
+        return f;
+    }
+
     static boolean estPdf(File f) {
         try (InputStream in = new FileInputStream(f)) {
             byte[] b = new byte[1024];

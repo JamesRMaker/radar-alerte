@@ -17,7 +17,7 @@
   // ------------------------------------------------------------------ données
   let D = null;
   function vierge() {
-    return { version: 1, ops: [], docs: [], regles: {}, reglages: { societe: 'Selarl Groupe CMEP', debutExercice: 1, fisc: {} } };
+    return { version: 1, ops: [], docs: [], regles: {}, reglages: { societe: 'Selarl Groupe CMEP', debutExercice: 1, fisc: {}, dext: '' } };
   }
   function charger() {
     let t = '';
@@ -27,6 +27,7 @@
     D.ops = D.ops || []; D.docs = D.docs || []; D.regles = D.regles || {};
     D.reglages = Object.assign(v.reglages, D.reglages || {});
     D.reglages.fisc = D.reglages.fisc || {};
+    if (D.reglages.dext === undefined) D.reglages.dext = '';
     // plus d'opérations « à classer » : une sortie est une dépense, une entrée une recette
     D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; });
     reclasserSociete();
@@ -512,6 +513,7 @@
     const libres = D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id));
     let liste = D.docs.slice().sort((a, b) => (a.added || '') < (b.added || '') ? 1 : -1);
     if (filtreDocs === 'libres') liste = liste.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id));
+    else if (filtreDocs === 'dext') liste = aEnvoyerDext().slice().reverse();
     else if (DOSSIER[filtreDocs]) liste = liste.filter(d => dossierDe(d) === filtreDocs);
     const q = L.sansAccents(rechercheDocs).toLowerCase();
     if (q) liste = liste.filter(d => L.sansAccents([titreDoc(d), d.name, d.note, d.text, d.contrat && d.contrat.fournisseur].join(' ')).toLowerCase().includes(q));
@@ -521,7 +523,9 @@
       <input class="recherche" id="qd" type="search" placeholder="🔍 Rechercher dans les documents" value="${esc(rechercheDocs)}">
       <div class="puces"><button class="puce ${filtreDocs === 'tous' ? 'actif' : ''}" data-fd="tous">Tous (${D.docs.length})</button>
       ${DOSSIERS.map(x => `<button class="puce ${filtreDocs === x.id ? 'actif' : ''}" data-fd="${x.id}">${x.ico} ${x.label} (${nb(x.id)})</button>`).join('')}
-      <button class="puce ${filtreDocs === 'libres' ? 'actif' : ''}" data-fd="libres">⚠️ Factures non rattachées (${libres.length})</button></div>`;
+      <button class="puce ${filtreDocs === 'libres' ? 'actif' : ''}" data-fd="libres">⚠️ Factures non rattachées (${libres.length})</button>
+      <button class="puce ${filtreDocs === 'dext' ? 'actif' : ''}" data-fd="dext">📤 À envoyer à Dext (${aEnvoyerDext().length})</button></div>
+      ${filtreDocs === 'dext' && aEnvoyerDext().length ? `<button class="btn or plein" id="dDext" style="margin-bottom:10px">📤 Envoyer les ${aEnvoyerDext().length} factures à Dext</button>` : ''}`;
     if (filtreDocs === 'tous' && !q) h += `<p class="tres-petit">Les documents ajoutés depuis « Tous » vont dans Factures : choisissez d'abord un dossier pour un contrat, les statuts ou un document administratif.</p>`;
     if (!liste.length) h += `<div class="vide">Aucun document${q ? ' trouvé' : ''}.<br><span class="petit">Astuce : depuis vos mails ou la galerie, « Partager » → CMEP Gestion.</span></div>`;
     h += `<div class="grille">${liste.map(d => {
@@ -531,7 +535,7 @@
       if (ds === 'facture') {
         const o = opDuDoc(d.id);
         sous = `${d.fac && d.fac.amount ? eur(d.fac.amount) : '—'} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}`;
-        etat = `<div class="etat ${o ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : '⚠️ Non rattachée'}</div>`;
+        etat = `<div class="etat ${o ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : '⚠️ Non rattachée'}${d.dext ? ' · 📤 Dext' : ''}</div>`;
       } else if (ds === 'contrat') {
         const c = d.contrat || {};
         sous = c.echeance ? 'Échéance ' + dfr(c.echeance) : (c.fournisseur ? esc(c.fournisseur) : 'Contrat');
@@ -552,7 +556,80 @@
     const qd = $('#qd');
     qd.oninput = () => { rechercheDocs = qd.value; const pos = qd.selectionStart; vDocuments(m); const c = $('#qd'); c.focus(); c.setSelectionRange(pos, pos); };
     m.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { filtreDocs = b.dataset.fd; vDocuments(m); });
+    const bd = $('#dDext'); if (bd) bd.onclick = () => lancerDext();
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
+  }
+
+  // ------------------------------------------------------------------ envoi des factures à Dext (une par e-mail)
+  const aEnvoyerDext = () => D.docs.filter(d => dossierDe(d) === 'facture' && !d.dext)
+    .sort((a, b) => ((a.fac && a.fac.date) || a.added || '') < ((b.fac && b.fac.date) || b.added || '') ? -1 : 1);
+  function nomPourEnvoi(d) {
+    const o = opDuDoc(d.id), f = d.fac || {};
+    const date = (o && o.date) || f.date || (d.added || '').slice(0, 10);
+    const lib = L.sansAccents((o && o.label) || f.vendor || d.name || 'facture').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30);
+    const mt = (o && o.amount) ? Math.abs(o.amount) : f.amount;
+    return date + '_' + lib + (mt ? '_' + L.euros(mt) : '');
+  }
+  let dext = null;   // { ids, i, derniere }
+  function lancerDext(ids) {
+    ids = ids || aEnvoyerDext().map(d => d.id);
+    if (!ids.length) { bulle('Toutes les factures ont déjà été envoyées à Dext 👍'); return; }
+    if (!A) { bulle('Disponible sur le téléphone'); return; }
+    // l'adresse Dext du cabinet n'est demandée qu'une fois, et reste seulement sur le téléphone
+    if (!/@/.test(D.reglages.dext || '')) {
+      ouvrir(entete('Adresse Dext') + `<p class="petit">Collez l'adresse Dext que vous a donnée votre expert-comptable (elle se termine par @dext.cc).</p>
+        <label class="champ">Adresse Dext<input id="xAdr" type="email" placeholder="…@dext.cc"></label><button class="btn or plein" id="xAdrOk">Continuer</button>`, f => {
+        f.querySelector('#xAdrOk').onclick = () => {
+          const v = f.querySelector('#xAdr').value.trim();
+          if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v)) { bulle('Adresse e-mail incorrecte'); return; }
+          D.reglages.dext = v; enregistrer(); fermer(); lancerDext(ids);
+        };
+      });
+      return;
+    }
+    dext = { ids, i: 0, derniere: null };
+    etapeDext();
+  }
+  function etapeDext() {
+    if (!dext) return;
+    if (dext.i >= dext.ids.length) {
+      const n = dext.ids.filter(id => (docParId(id) || {}).dext).length;
+      dext = null;
+      ouvrir(entete('Envoi à Dext terminé') + `<p>📤 <b>${n}</b> facture${n > 1 ? 's' : ''} envoyée${n > 1 ? 's' : ''} à Dext.</p><button class="btn plein" data-fermer>OK</button>`);
+      dessiner();
+      return;
+    }
+    const d = docParId(dext.ids[dext.i]);
+    if (!d) { dext.i++; return etapeDext(); }
+    const f = d.fac || {}, o = opDuDoc(d.id);
+    const img = /^image\//.test(d.mime || '') ? `<img class="apercu" style="max-height:30vh" src="doc/${encodeURIComponent(d.file)}">` : `<div class="pdf">📄</div>`;
+    const prec = dext.derniere && docParId(dext.derniere);
+    ouvrir(entete(`Dext : facture ${dext.i + 1} / ${dext.ids.length}`) +
+      (prec ? `<p class="petit">✅ « ${esc(titreDoc(prec))} » marquée envoyée. <button class="btn clair mini" id="xPasPartie">Elle n'est pas partie</button></p>` : '') +
+      img + `<p><b>${esc(titreDoc(d))}</b><br><span class="petit">${(o && eur(Math.abs(o.amount))) || (f.amount ? eur(f.amount) : '')} ${f.date ? '· ' + dfr(f.date) : (o ? '· ' + dfr(o.date) : '')}</span></p>
+      <p class="tres-petit">Votre messagerie va s'ouvrir avec la facture en pièce jointe, adressée à ${esc(D.reglages.dext)}. Appuyez sur Envoyer, puis revenez ici.</p>
+      <button class="btn or plein" id="xEnvoyer">📤 Envoyer cette facture</button>
+      <div class="rangee" style="margin-top:8px"><button class="btn clair" id="xPasser">Passer</button><button class="btn clair" id="xDeja">Déjà envoyée</button><button class="btn danger" id="xStop">Arrêter</button></div>`, fl => {
+      const pp = fl.querySelector('#xPasPartie');
+      if (pp) pp.onclick = () => { delete prec.dext; enregistrer(); dext.i--; dext.derniere = null; etapeDext(); };
+      fl.querySelector('#xEnvoyer').onclick = () => {
+        const nom = nomPourEnvoi(d);
+        const montant = (o && Math.abs(o.amount)) || f.amount;
+        A.envoyerMail(D.reglages.dext, 'Facture ' + (f.vendor || (o && o.label) || '') + (f.date ? ' du ' + dfr(f.date) : ''),
+          (D.reglages.societe || '') + ' – ' + (f.vendor || (o && o.label) || 'facture') + (montant ? ' – ' + eur(montant) : '') + (f.date ? ' – ' + dfr(f.date) : ''), d.file, nom);
+      };
+      fl.querySelector('#xPasser').onclick = () => { dext.derniere = null; dext.i++; etapeDext(); };
+      fl.querySelector('#xDeja').onclick = () => { d.dext = auj(); enregistrer(); dext.derniere = null; dext.i++; etapeDext(); };
+      fl.querySelector('#xStop').onclick = () => { dext = null; fermer(); dessiner(); };
+    });
+  }
+  function retourMail(echec) {
+    if (!dext) return;
+    if (echec) return etapeDext();
+    const d = docParId(dext.ids[dext.i]);
+    if (d) { d.dext = auj(); enregistrer(); dext.derniere = d.id; }
+    dext.i++;
+    etapeDext();
   }
 
   function choixDossier(d) {
@@ -586,8 +663,12 @@
       h += `<button class="btn plein" id="dCreer">➕ Créer une dépense avec cette facture</button>
         <p class="tres-petit">Par exemple si elle a été payée en espèces ou avec une autre carte.</p></div>`;
     }
+    h += d.dext ? `<p class="petit">📤 Envoyée à Dext le ${dfr(d.dext)}. <button class="btn clair mini" id="dDextRe">Renvoyer</button></p>`
+      : `<button class="btn plein" id="dDextUn" style="margin-bottom:10px">📤 Envoyer à Dext</button>`;
     h += `<div class="rangee"><button class="btn clair" id="dPartager">Partager</button><button class="btn clair" id="dRelire">Relire</button><button class="btn danger" id="dSuppr">Supprimer</button></div>`;
     ouvrir(h, f => {
+      const du = f.querySelector('#dDextUn') || f.querySelector('#dDextRe');
+      if (du) du.onclick = () => lancerDext([id]);
       f.querySelector('#dOuvrir').onclick = () => A && A.ouvrirDocument(d.file);
       const lireChamps = () => {
         const v = L.montant(f.querySelector('#dMt').value);
@@ -952,6 +1033,10 @@
       <div class="carte"><h2>Pour l'expert-comptable</h2><p class="petit">Un fichier zip avec le tableau de toutes les opérations (lisible dans Excel) et les factures renommées « date_libellé_montant ».</p>
       <label class="champ">Exercice<select id="rEx">${liste.map(a => `<option value="${a}" ${a === exercice ? 'selected' : ''}>${libExercice(a)}</option>`).join('')}</select></label>
       <button class="btn or plein" id="rExport">📤 Envoyer le dossier comptable</button></div>
+      <div class="carte"><h2>Dext (expert-comptable)</h2><p class="petit">Les factures sont envoyées une par e-mail à l'adresse Dext du cabinet. ${aEnvoyerDext().length} facture${aEnvoyerDext().length > 1 ? 's' : ''} pas encore envoyée${aEnvoyerDext().length > 1 ? 's' : ''}.</p>
+      <label class="champ">Adresse Dext<input id="rDext" type="email" placeholder="…@dext.cc" value="${esc(r.dext || '')}"></label>
+      <button class="btn or plein" id="rDextGo">📤 Envoyer les factures à Dext</button>
+      ${aEnvoyerDext().length ? '<button class="btn clair mini" id="rDextDeja" style="margin-top:8px">Marquer toutes comme déjà envoyées</button>' : ''}</div>
       <div class="carte"><h2>Sauvegarde</h2><p class="petit">Les données ne sont que sur ce téléphone. Faites une sauvegarde régulièrement (sur Google Drive par exemple) pour ne rien perdre si le téléphone est perdu ou changé.</p>
       <div class="rangee"><button class="btn" id="rSauver">💾 Sauvegarder</button><button class="btn clair" id="rRestaurer">Restaurer</button></div></div>
       <div class="carte"><h2>Sécurité</h2>
@@ -974,6 +1059,9 @@
       const nom = (r.societe || 'societe').replace(/[^A-Za-z0-9]+/g, '-') + '_' + libExercice(a).replace(/[^0-9-]/g, '') + '.zip';
       if (A) A.exporterComptable(nom, ex.csv, JSON.stringify(ex.fichiers)); else bulle('Disponible sur le téléphone');
     };
+    $('#rDext').onchange = e => { r.dext = e.target.value.trim(); enregistrer(); };
+    $('#rDextGo').onclick = () => { if (!/@/.test(r.dext || '')) { bulle('Indiquez l\'adresse Dext'); return; } lancerDext(); };
+    const dd = $('#rDextDeja'); if (dd) dd.onclick = () => confirmer('Marquer les ' + aEnvoyerDext().length + ' factures comme déjà envoyées à Dext ?', () => { aEnvoyerDext().forEach(d => { d.dext = auj(); }); enregistrer(); vReglages(m); });
     $('#rSauver').onclick = () => { if (A) A.sauvegarder('CMEP-sauvegarde-' + auj() + '.zip', JSON.stringify(D)); };
     $('#rRestaurer').onclick = () => confirmer('Remplacer les données actuelles par celles d\'une sauvegarde ?', () => { if (A) A.restaurer(); }, 'Choisir la sauvegarde');
     $('#rVerrou').onchange = e => { r.verrou = e.target.checked; if (A) A.verrou(e.target.checked); enregistrer(); };
@@ -997,6 +1085,7 @@
     annule() { $('#lecture').hidden = true; opPourDoc = null; },
     lecture(v, texte) { $('#lectureTexte').textContent = texte || 'Lecture de la facture…'; $('#lecture').hidden = !v; },
     onDocument, onRelu, onReleve, onReleves,
+    retourMail,
     onRestaure(json) {
       try { const x = JSON.parse(json); if (!x.ops) throw 0; D = x; charger.apres(); enregistrer(); aller('accueil'); bulle('Sauvegarde restaurée'); }
       catch (e) { bulle('Fichier de sauvegarde illisible'); }

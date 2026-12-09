@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
     static final String AUTH = "fr.cmep.gestion.fichiers";
 
     static final int REQ_PHOTO = 1, REQ_DOC = 2, REQ_RELEVE = 3, REQ_SAUVER = 4, REQ_RESTAURER = 5,
-        REQ_DEVERROUILLER = 6;
+        REQ_DEVERROUILLER = 6, REQ_MAIL = 7;
 
     private WebView web;
     private Store store;
@@ -187,6 +187,11 @@ public class MainActivity extends Activity {
             } else {
                 finish();
             }
+            return;
+        }
+        if (requestCode == REQ_MAIL) {
+            // La messagerie ne dit pas toujours si le mail est parti : la page demande confirmation.
+            js("App.retourMail && App.retourMail()");
             return;
         }
         if (resultCode != RESULT_OK) {
@@ -482,6 +487,29 @@ public class MainActivity extends Activity {
                 i.setType("*/*");
                 enAttenteResultat = true;
                 startActivityForResult(i, REQ_RESTAURER);
+            });
+        }
+
+        /** Prépare un e-mail avec une facture en pièce jointe (l'utilisateur appuie lui-même sur Envoyer). */
+        @JavascriptInterface
+        public void envoyerMail(String adresse, String sujet, String corps, String fichier, String nomJoint) {
+            runOnUiThread(() -> {
+                try {
+                    File f = store.copiePourPartage(fichier, nomJoint);
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType(mime(f.getName()));
+                    i.putExtra(Intent.EXTRA_EMAIL, new String[]{adresse});
+                    i.putExtra(Intent.EXTRA_SUBJECT, sujet);
+                    i.putExtra(Intent.EXTRA_TEXT, corps);
+                    i.putExtra(Intent.EXTRA_STREAM, uriPartage(f));
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    enAttenteResultat = true;
+                    startActivityForResult(i, REQ_MAIL);
+                } catch (Exception e) {
+                    enAttenteResultat = false;
+                    message("Aucune messagerie trouvée : " + e.getMessage());
+                    js("App.retourMail && App.retourMail(true)");
+                }
             });
         }
 
