@@ -1085,10 +1085,11 @@
     { id: 'social', label: 'Charges sociales obligatoires', ico: '🛡️', cats: ['cotis'] },
     { id: 'assurances', label: 'Assurances & prévoyance', ico: '☂️', cats: ['prevoyance', 'fraisgen', 'retraite_ass', 'mutuelle', 'rcp', 'mrp', 'pe', 'assur'] },
     { id: 'cabinet', label: 'Fonctionnement du cabinet', ico: '🩺', cats: ['perso', 'medical', 'fourn', 'poste', 'info', 'telecom'] },
-    { id: 'services', label: 'Honoraires, banque & formation', ico: '📑', cats: ['honor', 'banque', 'pro', 'formation', 'postures'] },
+    { id: 'services', label: 'Honoraires, banque & formation', ico: '📑', cats: ['honor', 'banque', 'pro', 'formation'] },
+    { id: 'loisirs', label: 'Loisirs', ico: '🏖️', cats: ['ancv', 'postures'] },
     { id: 'deplacements', label: 'Déplacements & repas', ico: '🚗', cats: ['vehicule', 'repas'] },
     { id: 'impots', label: 'Impôts, emprunt & dividendes', ico: '🏛️', cats: ['taxes', 'is', 'emprunt', 'dividendes'] },
-    { id: 'hors', label: 'Hors activité (à réintégrer)', ico: '↩️', cats: ['perso_dep', 'sas_reint', 'ancv'] },
+    { id: 'hors', label: 'Hors activité (à réintégrer)', ico: '↩️', cats: ['perso_dep', 'sas_reint'] },
     { id: 'divers', label: 'Divers', ico: '•', cats: ['divers_dep', 'aclasser'] },
   ];
   const GROUPE_DE = {};
