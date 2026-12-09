@@ -1081,10 +1081,10 @@
   /** Grands postes de dépenses (page d'accueil) : chaque catégorie appartient à un groupe. */
   const GROUPES_DEP = [
     { id: 'locaux', label: 'Locaux', ico: '🏢', cats: ['loyer', 'energie', 'entretien'] },
-    { id: 'remuneration', label: 'Rémunérations', ico: '👥', cats: ['remu', 'perso', 'retro'] },
+    { id: 'remuneration', label: 'Rémunérations', ico: '👥', cats: ['remu', 'retro'] },
     { id: 'social', label: 'Charges sociales obligatoires', ico: '🛡️', cats: ['cotis'] },
     { id: 'assurances', label: 'Assurances & prévoyance', ico: '☂️', cats: ['prevoyance', 'fraisgen', 'retraite_ass', 'mutuelle', 'rcp', 'mrp', 'pe', 'assur'] },
-    { id: 'cabinet', label: 'Fonctionnement du cabinet', ico: '🩺', cats: ['medical', 'fourn', 'poste', 'info', 'telecom'] },
+    { id: 'cabinet', label: 'Fonctionnement du cabinet', ico: '🩺', cats: ['perso', 'medical', 'fourn', 'poste', 'info', 'telecom'] },
     { id: 'services', label: 'Honoraires, banque & formation', ico: '📑', cats: ['honor', 'banque', 'pro', 'formation', 'postures'] },
     { id: 'deplacements', label: 'Déplacements & repas', ico: '🚗', cats: ['vehicule', 'repas'] },
     { id: 'impots', label: 'Impôts, emprunt & dividendes', ico: '🏛️', cats: ['taxes', 'is', 'emprunt', 'dividendes'] },
