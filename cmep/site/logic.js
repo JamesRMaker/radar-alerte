@@ -34,6 +34,7 @@
     { id: 'banque', label: 'Frais bancaires', type: 'dep', ico: '🏦' },
     { id: 'vehicule', label: 'Véhicule & déplacements', type: 'dep', ico: '🚗' },
     { id: 'formation', label: 'Formation & congrès', type: 'dep', ico: '🎓' },
+    { id: 'postures', label: 'Gestes & postures, renforcement musculaire', type: 'dep', ico: '🧘' },
     { id: 'repas', label: 'Repas & réceptions', type: 'dep', ico: '🍽️' },
     { id: 'taxes', label: 'Impôts & taxes (CFE…)', type: 'dep', ico: '🧾' },
     { id: 'pro', label: 'Cotisations professionnelles (Ordre…)', type: 'dep', ico: '⚕️' },
@@ -56,6 +57,7 @@
     ['formation_rec', ['FORMATION', 'FORMATIONS', 'ANDPC', 'DPC', 'FIF PL', 'FIFPL', 'FAF PM', 'OGDPC']],
   ];
   const REGLES_SOCIETE_DEP = [
+    ['postures', ['MODJO']],
     ['mutuelle', ['MUTUELLE', 'MUTUALITE', 'MUTUELLES', 'HARMONIE', 'MGEN', 'MNH', 'ALAN', 'MALAKOFF HUMANIS', 'AG2R', 'SWISSLIFE SANTE', 'SWISS LIFE SANTE', 'COMPLEMENTAIRE SANTE', 'APRIL SANTE']],
   ];
   /** Virement « SELARL » (hors Paymed / FSE) : mouvement de trésorerie entre les comptes de la société. */

@@ -34,6 +34,7 @@
     corrigerRemises();
     alignerTout();
     reclasserTresorerie();
+    reclasserModjo();
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {
@@ -74,6 +75,14 @@
     D.version = 10;
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' virement' + (n > 1 ? 's' : '') + ' de Groupe CMEP rangé' + (n > 1 ? 's' : '') + ' en mouvements de trésorerie reçus', 4500), 3000);
+  }
+  function reclasserModjo() {
+    if ((D.version || 1) >= 11) return;
+    let n = 0;
+    D.ops.forEach(o => { if (!o.manuel && o.amount < 0 && o.cat !== 'postures' && /MODJO/.test(L.sansAccents(o.label).toUpperCase())) { o.cat = 'postures'; n++; } });
+    D.version = 11;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' dépense' + (n > 1 ? 's' : '') + ' Modjo rangée' + (n > 1 ? 's' : '') + ' dans « Gestes & postures »', 4500), 3600);
   }
   function alignerTout() {
     if ((D.version || 1) >= 9) return;
@@ -950,7 +959,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));
