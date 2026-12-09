@@ -477,7 +477,7 @@
     return `<button data-doc="${d.id}" ${img}>${img ? '' : '📄'}</button>`;
   }
   function choisirDocPour(opId) {
-    const libres = D.docs.filter(d => !opDuDoc(d.id)).sort((a, b) => (b.added || '') < (a.added || '') ? -1 : 1);
+    const libres = D.docs.filter(d => !opDuDoc(d.id) && !d.doublonDe).sort((a, b) => (b.added || '') < (a.added || '') ? -1 : 1);
     const o = opParId(opId);
     // les documents dont le montant correspond passent en premier
     libres.sort((a, b) => {
@@ -534,9 +534,9 @@
 
   let filtreDocs = 'tous', rechercheDocs = '';
   function vDocuments(m) {
-    const libres = D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id));
+    const libres = D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && !d.doublonDe);
     let liste = D.docs.slice().sort((a, b) => (a.added || '') < (b.added || '') ? 1 : -1);
-    if (filtreDocs === 'libres') liste = liste.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id));
+    if (filtreDocs === 'libres') liste = liste.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && !d.doublonDe);
     else if (filtreDocs === 'dext') liste = aEnvoyerDext().slice().reverse();
     else if (DOSSIER[filtreDocs]) liste = liste.filter(d => dossierDe(d) === filtreDocs);
     const q = L.sansAccents(rechercheDocs).toLowerCase();
@@ -561,7 +561,7 @@
       if (ds === 'facture') {
         const o = opDuDoc(d.id);
         sous = `${d.fac && d.fac.amount ? eur(d.fac.amount) : '—'} ${d.fac && d.fac.date ? '· ' + dfr(d.fac.date) : ''}`;
-        etat = `<div class="etat ${o ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : '⚠️ Non rattachée'}${d.dext ? ' · 📤 Dext' : ''}</div>`;
+        etat = `<div class="etat ${o || d.doublonDe ? 'vert' : 'orange'}">${o ? '✅ Rattachée' : d.doublonDe ? '♊ Doublon' : '⚠️ Non rattachée'}${d.dext ? ' · 📤 Dext' : ''}</div>`;
       } else if (ds === 'contrat') {
         const c = d.contrat || {};
         sous = c.echeance ? 'Échéance ' + dfr(c.echeance) : (c.fournisseur ? esc(c.fournisseur) : 'Contrat');
@@ -594,7 +594,7 @@
   }
 
   // ------------------------------------------------------------------ envoi des factures à Dext (une par e-mail)
-  const aEnvoyerDext = () => D.docs.filter(d => dossierDe(d) === 'facture' && !d.dext)
+  const aEnvoyerDext = () => D.docs.filter(d => dossierDe(d) === 'facture' && !d.dext && !d.doublonDe)
     .sort((a, b) => ((a.fac && a.fac.date) || a.added || '') < ((b.fac && b.fac.date) || b.added || '') ? -1 : 1);
   function nomPourEnvoi(d) {
     const o = opDuDoc(d.id), f = d.fac || {};
@@ -854,7 +854,7 @@
       return;
     }
     const fac = L.lireFacture(texte, auj());
-    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 4000), fac, dossier: lot.dossier, lot: info.zip || '' };
+    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 20000), fac, dossier: lot.dossier, lot: info.zip || '' };
     D.docs.push(d);
     if (lot.dossier === 'facture') {
       const c = L.correspondances(D.ops, fac);
@@ -873,9 +873,7 @@
     lot = null;
     if (!r.dossier || r.dossier === 'facture') {
       // prélèvements qui regroupent plusieurs factures du ZIP (Free : 3 lignes par compte…)
-      const g = L.correspondancesGroupe(D.ops, D.docs.filter(d => r.ids.includes(d.id) && !opDuDoc(d.id)));
-      g.forEach(x => { x.op.docs = (x.op.docs || []).concat(x.ids); r.lies += x.ids.length; });
-      if (g.length) enregistrer();
+      const rp = rapprocherTout(); r.lies += rp.seuls + rp.factures;
     }
     dessiner();
     if (!n) { bulle('Aucun document (PDF ou image) trouvé dans ce ZIP'); return; }
@@ -907,7 +905,7 @@
     if (info.lot) return onDocumentLot(info);
     $('#lecture').hidden = true;
     const fac = L.lireFacture(info.text, auj());
-    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 4000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
+    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 20000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
     D.docs.push(d);
     enregistrer();
     if (d.dossier !== 'facture') {
@@ -948,20 +946,27 @@
    * puis plusieurs factures du même fournisseur = un prélèvement (Free, HelloDoc…).
    */
   function rapprocherTout() {
-    const libresF = () => D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id) && d.fac && d.fac.amount);
-    let seuls = 0, groupes = 0, factures = 0;
-    libresF().forEach(d => {
-      const c = L.correspondances(D.ops, d.fac);
-      if (c.length === 1) { c[0].docs = c[0].docs || []; c[0].docs.push(d.id); seuls++; }
+    const factures = D.docs.filter(d => dossierDe(d) === 'facture');
+    // fournisseur et numéro relus dans le texte déjà stocké (factures importées avant la version 27)
+    factures.forEach(d => {
+      if (!d.text || !d.fac) return;
+      const f2 = L.lireFacture(d.text, auj());
+      if (f2.vendor && f2.vendor !== d.fac.vendor && /^(Free|HelloDoc|Orange|SFR|Bouygues|EDF|Engie|Modjo|Doctolib|Robé|MACSF|Maison|Cdiscount|Amazon)/.test(f2.vendor)) d.fac.vendor = f2.vendor;
+      if (f2.numero && !d.fac.numero) d.fac.numero = f2.numero;
     });
+    // même facture importée deux fois : on n'en garde qu'une à rattacher
+    const dbl = L.doublons(factures, d => !!opDuDoc(d.id));
+    factures.forEach(d => { if (dbl[d.id]) d.doublonDe = dbl[d.id]; else delete d.doublonDe; });
+    const libresF = () => factures.filter(d => !opDuDoc(d.id) && !d.doublonDe && d.fac && d.fac.amount);
+    let seuls = 0, groupes = 0, factures2 = 0;
+    L.affecter(D.ops, libresF()).forEach(p => { p.op.docs = (p.op.docs || []).concat(p.id); seuls++; });
     L.correspondancesGroupe(D.ops, libresF()).forEach(g => {
-      g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures += g.ids.length;
+      g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures2 += g.ids.length;
     });
-    if (seuls || groupes) enregistrer();
-    return { seuls, groupes, factures };
+    enregistrer();
+    return { seuls, groupes, factures: factures2, doublons: Object.keys(dbl).length };
   }
-  const resumeRappro = r => !r.seuls && !r.groupes ? 'Aucune nouvelle correspondance trouvée'
-    : [r.seuls ? `${r.seuls} facture${r.seuls > 1 ? 's' : ''} rattachée${r.seuls > 1 ? 's' : ''}` : '', r.groupes ? `${r.groupes} prélèvement${r.groupes > 1 ? 's' : ''} regroupant ${r.factures} factures` : ''].filter(Boolean).join(' · ');
+  const resumeRappro = r => (!r.seuls && !r.groupes ? 'Aucune nouvelle correspondance trouvée' : [r.seuls ? `${r.seuls} facture${r.seuls > 1 ? 's' : ''} rattachée${r.seuls > 1 ? 's' : ''}` : '', r.groupes ? `${r.groupes} prélèvement${r.groupes > 1 ? 's' : ''} regroupant ${r.factures} factures` : ''].filter(Boolean).join(' · ')) + (r.doublons ? ` · ${r.doublons} doublon${r.doublons > 1 ? 's' : ''} mis de côté` : '');
 
   function onReluTous(liste) {
     $('#lecture').hidden = true;
@@ -970,7 +975,7 @@
       const d = D.docs.find(y => y.file === x.file);
       if (!d || !x.text) return;
       const avant = d.fac && d.fac.amount;
-      d.text = x.text.slice(0, 4000);
+      d.text = x.text.slice(0, 20000);
       d.fac = L.lireFacture(x.text, auj());
       if (d.fac.amount !== avant) changes++;
     });
@@ -984,7 +989,7 @@
     $('#lecture').hidden = true;
     const d = D.docs.find(x => x.file === fichierNom);
     if (!d) return;
-    d.text = (texte || '').slice(0, 4000);
+    d.text = (texte || '').slice(0, 20000);
     d.fac = L.lireFacture(texte, auj());
     enregistrer();
     fermer(); feuilleDoc(d.id);
@@ -1031,13 +1036,7 @@
     paires.forEach(([x, y]) => { x.cat = 'virement'; y.cat = 'virement'; });
     // factures déjà photographiées qui correspondent à une nouvelle ligne
     let lies = 0;
-    D.docs.filter(d => !opDuDoc(d.id) && d.fac && d.fac.amount).forEach(d => {
-      const c = L.correspondances(nv, d.fac).filter(o => !(o.docs && o.docs.length));
-      if (c.length === 1) { c[0].docs.push(d.id); lies++; }
-    });
-    const grp = L.correspondancesGroupe(nv, D.docs.filter(d => dossierDe(d) === 'facture' && !opDuDoc(d.id)));
-    grp.forEach(g => { g.op.docs = (g.op.docs || []).concat(g.ids); lies += g.ids.length; });
-    enregistrer();
+    { const r = rapprocherTout(); lies = r.seuls + r.factures; }
     const dates = lues.map(o => o.date).sort();
     const deb = +D.reglages.debutExercice || 1;
     if (nv.length) exercice = L.exerciceDe(nv.map(o => o.date).sort().pop(), deb);

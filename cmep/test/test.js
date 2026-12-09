@@ -127,7 +127,7 @@ Sous-total HT        58,33
 TVA 20,00 %          11,67
 Total TTC            70,00
 Payé par CB`;
-eq('facture 1', L.lireFacture(f1, '2026-12-08'), { amount: 70, date: '2026-11-14', vendor: 'PHARMACIE DU CENTRE', tva: 11.67 });
+eq('facture 1', L.lireFacture(f1, '2026-12-08'), { amount: 70, date: '2026-11-14', vendor: 'PHARMACIE DU CENTRE', tva: 11.67, numero: '2026-1188' });
 const f2 = `ORANGE
 Facture du 3 novembre 2026
 Montant à payer
@@ -236,5 +236,12 @@ const gr = L.correspondancesGroupe([
   { id: 'z', date: '2026-11-12', label: 'CB BOULANGERIE', amount: -31.98, docs: [] },
 ], [fm('a', '2026-10-24', 19.99), fm('b', '2026-10-29', 19.99), fm('c', '2026-11-08', 2), fm('d', '2026-10-13', 15.99), fm('e', '2026-10-29', 15.99), fm('f', '2026-11-08', 15.99), fm('g', '2026-09-29', 19.99)]);
 eq('Free : 3 factures pour un prélèvement', gr.map(g => [g.op.id, g.ids.sort().join('')]), [['x', 'abc'], ['y', 'def']]);
+// HelloDoc : 330 € tous les mois → chaque facture va au bon prélèvement (numéro dans le libellé, sinon le plus proche après)
+const hdf = (id, date, numero) => ({ id, fac: { vendor: 'HelloDoc', date, amount: 330, numero } });
+const hop = (id, date, num) => ({ id, date, label: 'Prlv Imagine Editions SAS 11097786' + (num ? ' /No.' + num + '/31.10.2026/0011097786-FR33-0' : ''), amount: -330, docs: [] });
+eq('HelloDoc mois par mois', L.affecter([hop('o1', '2026-09-21'), hop('o2', '2026-10-23', '8231344827'), hop('o3', '2026-11-23', '8231350479')],
+  [hdf('aout', '2026-08-31', '8231338000'), hdf('sept', '2026-09-30', '8231344827'), hdf('oct', '2026-10-31', '8231350479')]).map(p => p.op.id + '=' + p.id).sort(), ['o1=aout', 'o2=sept', 'o3=oct']);
+eq('sans numéro : le plus proche après la facture', L.affecter([hop('a', '2026-10-21'), hop('b', '2026-11-21')], [hdf('oct', '2026-10-31')]).map(p => p.op.id), ['b']);
+eq('doublons', L.doublons([hdf('x1', '2026-09-30', '8231344827'), hdf('x2', '2026-09-30', '8231344827'), hdf('y', '2026-10-31', '8231350479')], d => d.id === 'x2'), { x1: 'x2' });
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

@@ -600,6 +600,12 @@
     if (!lignes.length) return res;
     const U = lignes.map(l => sansAccents(l).toUpperCase());
 
+    // Numéro de facture (souvent repris dans le libellé du prélèvement : « No.8231350479 »)
+    for (const u of U) {
+      const m = u.match(/FACTURE\s*(?::\s*)?(?:N\s*[°O]\.?|NO\.?|NUMERO|#)\s*:?\s*([A-Z0-9][A-Z0-9-]{4,})/);
+      if (m && /\d{4}/.test(m[1])) { res.numero = m[1]; break; }
+    }
+
     // Montant : on cherche d'abord les mots qui annoncent le total
     const prio = [/NET\s*A\s*PAYER/, /TOTAL\s*T\.?T\.?C/, /MONTANT\s*T\.?T\.?C/, /TOTAL\s*A\s*PAYER/, /RESTE\s*A\s*PAYER/, /MONTANT\s*(DU|A\s*REGLER|REGLE|PAYE)/, /\bTTC\b/, /\bTOTAL\b(?!\s*H\.?T)/, /\bA\s*PAYER\b/, /\bMONTANT\b/, /\bCB\b|CARTE BANCAIRE|PAIEMENT/];
     outer:
@@ -702,6 +708,50 @@
         meilleur.choix.forEach(x => pris.add(x.d.id));
         out.push({ op: o, ids: meilleur.choix.map(x => x.d.id) });
       }
+    });
+    return out;
+  }
+
+  /**
+   * Une facture = un prélèvement, en une seule passe sur toutes les factures : le numéro de facture
+   * repris dans le libellé l'emporte, sinon le même montant avec le prélèvement le plus proche APRÈS
+   * la facture. Évite de bloquer quand le même montant revient tous les mois (HelloDoc 330 €).
+   * docs : [{ id, fac }] ; renvoie [{ op, id }].
+   */
+  /** Factures importées deux fois (même fournisseur, même numéro) : { idDuDoublon: idGardé }. On garde celle déjà rattachée. */
+  function doublons(docs, estRattache) {
+    const vus = {}, out = {};
+    docs.filter(d => d.fac && d.fac.numero).slice().sort((a, b) => (estRattache(b) ? 1 : 0) - (estRattache(a) ? 1 : 0)).forEach(d => {
+      const k = (d.fac.vendor || '') + '|' + d.fac.numero;
+      if (vus[k]) out[d.id] = vus[k]; else vus[k] = d.id;
+    });
+    return out;
+  }
+
+  function affecter(ops, docs) {
+    const jour = s => Date.parse(s) / 864e5;
+    const net = s => ' ' + sansAccents(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ';
+    const libres = ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).map(o => ({ o, l: net(o.label), j: jour(o.date) }));
+    const paires = [];
+    docs.filter(d => d.fac && d.fac.amount > 0).forEach(d => {
+      const num = d.fac.numero && d.fac.numero.replace(/[^A-Z0-9]/g, '');
+      const jd = d.fac.date ? jour(d.fac.date) : null;
+      libres.forEach(x => {
+        const memeMontant = Math.abs(Math.abs(x.o.amount) - d.fac.amount) < 0.015;
+        const parNumero = num && num.length >= 6 && x.l.includes(' ' + num + ' ');
+        if (parNumero && Math.abs(Math.abs(x.o.amount) - d.fac.amount) < Math.max(1, d.fac.amount * 0.02)) { paires.push({ x, d, s: -1000 }); return; }
+        if (!memeMontant) return;
+        const g = jd == null ? 0 : x.j - jd;
+        if (g < -5 || g > 45) return;
+        paires.push({ x, d, s: g >= 0 ? g : 50 - g });
+      });
+    });
+    paires.sort((a, b) => a.s - b.s);
+    const opPris = new Set(), docPris = new Set(), out = [];
+    paires.forEach(p => {
+      if (opPris.has(p.x.o) || docPris.has(p.d.id)) return;
+      opPris.add(p.x.o); docPris.add(p.d.id);
+      out.push({ op: p.x.o, id: p.d.id });
     });
     return out;
   }
@@ -960,7 +1010,7 @@
   }
 
   const API = {
-    categorieContrat, lieeAuContrat, correspondancesGroupe,
+    categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
