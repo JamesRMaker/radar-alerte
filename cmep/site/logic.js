@@ -849,13 +849,16 @@
   function csvComptable(ops, docsParId) {
     const ech = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
     const lignes = [['Date', 'Libellé', 'Catégorie', 'Nature', 'Montant (€)', 'Justificatif(s)', 'Note'].map(ech).join(';')];
-    const fichiers = [];
+    const fichiers = [], dejaExporte = {};
     ops.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
       const noms = [];
       (o.docs || []).forEach((id, n) => {
         const d = docsParId[id];
         if (!d) return;
+        // un contrat justifie souvent plusieurs prélèvements : un seul exemplaire dans le ZIP
+        if (dejaExporte[id]) { noms.push(dejaExporte[id]); return; }
         const nom = nomFichierDoc(o, d, n);
+        dejaExporte[id] = nom;
         noms.push(nom);
         fichiers.push({ file: d.file, name: nom });
       });
@@ -867,7 +870,35 @@
     return { csv: lignes.join('\r\n'), fichiers };
   }
 
+  /** Catégorie de dépense d'après le texte d'un contrat d'assurance (null si on ne sait pas). */
+  function categorieContrat(texte) {
+    // le titre vient en premier : un contrat PE cite souvent la MRP plus bas (et inversement),
+    // donc on garde le mot-clé qui apparaît le plus tôt
+    const m = mots(texte || '');
+    const CLES = [
+      ['pe', ['PERTE EXPLOITATION', 'PERTES D EXPLOITATION', 'PERTE D EXPLOITATION', 'PE']],
+      ['mrp', ['MULTIRISQUE PROFESSIONNELLE', 'MULTIRISQUES PROFESSIONNELLE', 'MRP']],
+      ['fraisgen', ['FRAIS GENERAUX', 'FGPM']],
+      ['rcp', ['RESPONSABILITE CIVILE PROFESSIONNELLE', 'RESPONSABILITE CIVILE', 'RCP']],
+      ['prevoyance', ['PREVOYANCE']],
+      ['retraite_ass', ['RETRAITE', 'PER']],
+      ['mutuelle', ['MUTUELLE', 'COMPLEMENTAIRE SANTE']],
+    ];
+    let best = null, pos = Infinity;
+    CLES.forEach(([cat, l]) => l.forEach(s => { const i = m.indexOf(' ' + s + ' '); if (i >= 0 && i < pos) { pos = i; best = cat; } }));
+    return best;
+  }
+
+  /** Une opération fait-elle partie de la dépense liée à un contrat (« CLE » ou « CLE|123.45 ») ? */
+  function lieeAuContrat(o, lien) {
+    if (!lien || !(o.amount < 0)) return false;
+    const [k, mt] = String(lien).split('|');
+    if (cle(o.label) !== k) return false;
+    return mt == null || Math.abs(Math.abs(o.amount) - (+mt)) < 0.005;
+  }
+
   const API = {
+    categorieContrat, lieeAuContrat,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,

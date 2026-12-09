@@ -737,26 +737,58 @@
     }, 'Supprimer', true); };
   }
 
+  /** Le contrat justifie tous ses prélèvements (et les classe dans sa catégorie). Renvoie leur nombre. */
+  function appliquerContrat(d) {
+    const c = d.contrat || {};
+    let n = 0;
+    D.ops.forEach(o => {
+      const lie = L.lieeAuContrat(o, c.cle);
+      const a = (o.docs || []).includes(d.id);
+      if (!lie) { if (a) o.docs = o.docs.filter(i => i !== d.id); return; }
+      o.docs = o.docs || [];
+      if (!a) o.docs.push(d.id);
+      if (c.cat && o.cat !== c.cat) { o.cat = c.cat; o.manuel = true; }
+      n++;
+    });
+    if (c.cle && c.cat) D.regles[c.cle] = c.cat;   // les prochains relevés seront classés pareil
+    enregistrer();
+    return n;
+  }
+
   /** Contrats, statuts, documents administratifs. */
   function feuilleDocAutre(d) {
     const ds = dossierDe(d);
     const img = /^image\//.test(d.mime || '');
     const c = d.contrat || {};
     // dépenses régulières que le contrat peut concerner
-    const cles = {};
-    D.ops.filter(o => o.amount < 0).forEach(o => { const k = L.cle(o.label); if (k) cles[k] = (cles[k] || 0) + 1; });
-    const listeCles = Object.keys(cles).filter(k => cles[k] >= 2).sort();
+    // un même fournisseur (MACSF…) peut prélever plusieurs contrats : on propose aussi « libellé + montant »
+    const cles = {}, montants = {};
+    D.ops.filter(o => o.amount < 0).forEach(o => {
+      const k = L.cle(o.label); if (!k) return;
+      cles[k] = (cles[k] || 0) + 1;
+      const mt = Math.abs(o.amount).toFixed(2);
+      (montants[k] = montants[k] || {})[mt] = ((montants[k] || {})[mt] || 0) + 1;
+    });
+    const listeCles = [];
+    Object.keys(cles).filter(k => cles[k] >= 2 || (c.cle || '').split('|')[0] === k).sort().forEach(k => {
+      listeCles.push({ v: k, t: `${k} (tous les montants, ${cles[k]} fois)` });
+      const mts = Object.keys(montants[k]);
+      if (mts.length > 1 && mts.length <= 15) mts.sort((a, b) => b - a).forEach(mt => listeCles.push({ v: k + '|' + mt, t: `${k} — ${eur(+mt)} (${montants[k][mt]} fois)` }));
+    });
+    const catsDep = L.CATS.filter(x => x.type === 'dep' && x.id !== 'aclasser');
+    const catContrat = c.cat || L.categorieContrat((d.titre || '') + ' ' + (d.name || '') + ' ' + (d.text || '')) || '';
     let h = entete(titreDoc(d)) +
       (img ? `<img class="apercu" src="doc/${encodeURIComponent(d.file)}" id="dOuvrir">` : `<div class="pdf" id="dOuvrir">📄<div class="petit">Toucher pour ouvrir</div></div>`) +
       `<div class="carte"><label class="champ">Titre<input id="aTitre" value="${esc(d.titre || '')}" placeholder="${ds === 'statuts' ? 'Ex. : Statuts mis à jour 2024' : ds === 'contrat' ? 'Ex. : Contrat Doctolib' : 'Ex. : Extrait Kbis, attestation URSSAF…'}"></label>
       ${choixDossier(d)}`;
     if (ds === 'contrat') {
-      const lie = c.cle ? D.ops.filter(o => L.cle(o.label) === c.cle && o.amount < 0) : [];
+      const lie = c.cle ? D.ops.filter(o => L.lieeAuContrat(o, c.cle)) : [];
       const unAn = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
       const coutAn = -lie.filter(o => o.date > unAn).reduce((s, o) => s + o.amount, 0);
       h += `<label class="champ">Fournisseur<input id="aFourn" value="${esc(c.fournisseur || '')}"></label>
-        <label class="champ">Dépense liée dans les relevés<select id="aCle"><option value="">— Aucune —</option>${listeCles.map(k => `<option value="${esc(k)}" ${c.cle === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
-        ${c.cle ? `<p class="petit">Coût sur les 12 derniers mois : <b>${eur0(coutAn)}</b> (${lie.filter(o => o.date > unAn).length} prélèvements)</p>` : ''}
+        <label class="champ">Dépense liée dans les relevés<select id="aCle"><option value="">— Aucune —</option>${listeCles.map(x => `<option value="${esc(x.v)}" ${c.cle === x.v ? 'selected' : ''}>${esc(x.t)}</option>`).join('')}</select></label>
+        <label class="champ">Classer ces prélèvements en<select id="aCat"><option value="">— Ne pas changer —</option>${catsDep.map(x => `<option value="${x.id}" ${catContrat === x.id ? 'selected' : ''}>${x.ico} ${esc(x.label)}</option>`).join('')}</select></label>
+        ${c.cle ? `<p class="petit">Coût sur les 12 derniers mois : <b>${eur0(coutAn)}</b> (${lie.filter(o => o.date > unAn).length} prélèvements). À l'enregistrement, ce contrat sert de justificatif à ces ${lie.length} prélèvement${lie.length > 1 ? 's' : ''}.</p>` : '<p class="tres-petit">Choisissez le prélèvement de ce contrat : s\'il y en a plusieurs du même assureur, prenez la ligne avec le bon montant.</p>'}
         <div class="deux"><label class="champ">Début<input type="date" id="aDebut" value="${c.debut || ''}"></label>
         <label class="champ">Échéance / fin<input type="date" id="aEch" value="${c.echeance || ''}"></label></div>
         <label class="champ">Préavis de résiliation (mois)<input id="aPreavis" inputmode="numeric" value="${c.preavis || ''}" placeholder="Ex. : 1, 2 ou 3"></label>
@@ -774,7 +806,8 @@
         d.titre = f.querySelector('#aTitre').value.trim();
         d.note = f.querySelector('#aNote').value.trim();
         if (ds === 'contrat') {
-          d.contrat = { fournisseur: f.querySelector('#aFourn').value.trim(), cle: f.querySelector('#aCle').value, debut: f.querySelector('#aDebut').value || null,
+          d.contrat = { fournisseur: f.querySelector('#aFourn').value.trim(), cle: f.querySelector('#aCle').value, cat: f.querySelector('#aCat').value || null,
+            debut: f.querySelector('#aDebut').value || null,
             echeance: f.querySelector('#aEch').value || null, preavis: Math.max(0, parseInt(f.querySelector('#aPreavis').value, 10) || 0) };
         } else {
           d.dateDoc = f.querySelector('#aDate').value || null;
@@ -782,7 +815,12 @@
         }
         enregistrer();
       };
-      f.querySelector('#aOk').onclick = () => { lire(); pile.length = 0; fermer(); dessiner(); bulle('Enregistré'); };
+      f.querySelector('#aOk').onclick = () => {
+        lire();
+        const n = ds === 'contrat' ? appliquerContrat(d) : 0;
+        pile.length = 0; fermer(); dessiner();
+        bulle(n ? `Enregistré · ${n} prélèvement${n > 1 ? 's' : ''} justifié${n > 1 ? 's' : ''} par ce contrat` : 'Enregistré', 3500);
+      };
       if (ds === 'contrat') f.querySelector('#aCle').onchange = () => { lire(); fermer(); feuilleDoc(d.id); };
       f.querySelector('#dDossier').onchange = e => { lire(); changerDossier(d, e.target.value); };
       boutonsCommuns(f, d);
@@ -814,7 +852,7 @@
       if (c.length === 1 && fac.date) { rattacher(d.id, c[0].id); lot.lies++; }
     } else {
       d.titre = String(info.name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
-      if (lot.dossier === 'contrat') d.contrat = { fournisseur: fac.vendor || '' };
+      if (lot.dossier === 'contrat') d.contrat = { fournisseur: fac.vendor || '', cat: L.categorieContrat(d.titre + ' ' + texte) };
       else if (fac.date) d.dateDoc = fac.date;
     }
     lot.ids.push(d.id);
@@ -859,7 +897,7 @@
     enregistrer();
     if (d.dossier !== 'facture') {
       // contrat, statuts, administratif : pas de rattachement à une opération
-      if (d.dossier === 'contrat' && fac.vendor) d.contrat = { fournisseur: fac.vendor };
+      if (d.dossier === 'contrat') d.contrat = { fournisseur: fac.vendor || '', cat: L.categorieContrat((info.name || '') + ' ' + (info.text || '')) };
       if (d.dossier !== 'contrat' && fac.date) d.dateDoc = fac.date;
       enregistrer();
       pile.length = 0; fermer(); dessiner();
@@ -980,7 +1018,7 @@
     h += `<div class="carte"><h2>🔁 Abonnements et prélèvements réguliers</h2>`;
     if (an.abonnements.length) {
       h += `<p class="petit">${an.abonnements.length} dépenses reviennent chaque mois, pour environ <b>${eur0(totalAbos)}</b> sur 12 mois. Vérifiez que chacune sert encore. Ajoutez les contrats dans Documents → Contrats pour être prévenu avant leurs échéances.</p>` +
-        an.abonnements.slice(0, 25).map(x => `<button class="op" data-cle="${esc(x.cle)}"><div class="ic">${cat(x.cat).ico}</div><div class="mil"><div class="lib">${esc(x.cle || x.label)}</div><div class="sous">${(() => { const ct = D.docs.find(d => dossierDe(d) === 'contrat' && d.contrat && d.contrat.cle === x.cle); return ct ? '📝 Contrat' + (ct.contrat.echeance ? ' · échéance ' + dfr(ct.contrat.echeance) : '') + ' · ' : ''; })()}${esc(cat(x.cat).label)} · ${x.nb} fois</div></div><div class="mt">${eur(x.mensuel)}<small>${eur0(x.annuel)}/an</small></div></button>`).join('');
+        an.abonnements.slice(0, 25).map(x => `<button class="op" data-cle="${esc(x.cle)}"><div class="ic">${cat(x.cat).ico}</div><div class="mil"><div class="lib">${esc(x.cle || x.label)}</div><div class="sous">${(() => { const ct = D.docs.find(d => dossierDe(d) === 'contrat' && d.contrat && (d.contrat.cle || '').split('|')[0] === x.cle); return ct ? '📝 Contrat' + (ct.contrat.echeance ? ' · échéance ' + dfr(ct.contrat.echeance) : '') + ' · ' : ''; })()}${esc(cat(x.cat).label)} · ${x.nb} fois</div></div><div class="mt">${eur(x.mensuel)}<small>${eur0(x.annuel)}/an</small></div></button>`).join('');
     } else h += `<p class="petit">Il faut au moins 3 mois de relevés pour repérer les abonnements.</p>`;
     h += `</div>`;
     if (an.postes.length) {
