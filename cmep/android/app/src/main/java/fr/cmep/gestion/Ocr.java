@@ -51,6 +51,24 @@ class Ocr {
         }).start();
     }
 
+    /** Même lecture, mais en attendant le résultat (à appeler hors du fil principal). */
+    static String lireBloquant(Context ctx, File f) {
+        try {
+            InputImage img;
+            if (f.getName().toLowerCase().endsWith(".pdf")) {
+                Bitmap b = premierePage(f);
+                if (b == null) return "";
+                img = InputImage.fromBitmap(b, 0);
+            } else {
+                img = InputImage.fromFilePath(ctx, Uri.fromFile(f));
+            }
+            if (lecteur == null) lecteur = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            return Tasks.await(lecteur.process(img)).getText();
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
     /**
      * Relevé bancaire en image (JPG, PNG, capture d'écran) : chaque mot lu avec sa position,
      * ramenée à une page d'environ 600 de large comme un PDF. À appeler hors du fil principal.

@@ -519,7 +519,7 @@
     if (q) liste = liste.filter(d => L.sansAccents([titreDoc(d), d.name, d.note, d.text, d.contrat && d.contrat.fournisseur].join(' ')).toLowerCase().includes(q));
     const dos = DOSSIER[filtreDocs];
     const nb = id => D.docs.filter(d => dossierDe(d) === id).length;
-    let h = `<div class="actions"><button class="gros" id="dPhoto"><span>📷</span>Photographier${dos && dos.id !== 'facture' ? ' ' + dos.ajout : ''}</button><button class="gros clair" id="dFichier"><span>📄</span>Importer PDF / image</button></div>
+    let h = `<div class="actions"><button class="gros" id="dPhoto"><span>📷</span>Photographier${dos && dos.id !== 'facture' ? ' ' + dos.ajout : ''}</button><button class="gros clair" id="dFichier"><span>📄</span>Importer PDF / image / ZIP</button></div>
       <input class="recherche" id="qd" type="search" placeholder="🔍 Rechercher dans les documents" value="${esc(rechercheDocs)}">
       <div class="puces"><button class="puce ${filtreDocs === 'tous' ? 'actif' : ''}" data-fd="tous">Tous (${D.docs.length})</button>
       ${DOSSIERS.map(x => `<button class="puce ${filtreDocs === x.id ? 'actif' : ''}" data-fd="${x.id}">${x.ico} ${x.label} (${nb(x.id)})</button>`).join('')}
@@ -771,7 +771,46 @@
   function fichier(opId, dossier) { opPourDoc = opId; dossierPourDoc = dossier || 'facture'; if (A) A.choisirDocument(); else bulle('Disponible sur le téléphone'); }
   function importerReleve() { if (A) A.choisirReleve(); else bulle('Disponible sur le téléphone'); }
 
+  let lot = null;   // import d'un ZIP de factures (Dext)
+  function onDocumentLot(info) {
+    lot = lot || { ids: [], lies: 0, doublons: 0 };
+    const texte = info.text || '';
+    // même facture déjà présente (ZIP importé deux fois) : on ne la garde pas en double
+    if (texte.length > 30 && D.docs.some(x => x.text && x.text.slice(0, 600) === texte.slice(0, 600))) {
+      if (A) A.supprimerDocument(info.file);
+      lot.doublons++;
+      return;
+    }
+    const fac = L.lireFacture(texte, auj());
+    const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 4000), fac, dossier: 'facture', lot: info.zip || '' };
+    D.docs.push(d);
+    const c = L.correspondances(D.ops, fac);
+    if (c.length === 1 && fac.date) { rattacher(d.id, c[0].id); lot.lies++; }
+    lot.ids.push(d.id);
+    enregistrer();
+  }
+  function finLot(n, nom) {
+    $('#lecture').hidden = true;
+    const r = lot || { ids: [], lies: 0, doublons: 0 };
+    lot = null;
+    dessiner();
+    if (!n) { bulle('Aucune facture (PDF ou image) trouvée dans ce ZIP'); return; }
+    const ids = r.ids;
+    ouvrir(entete('Factures importées') + `<div class="carte">
+      <p>🧾 <b>${ids.length}</b> facture${ids.length > 1 ? 's' : ''} ajoutée${ids.length > 1 ? 's' : ''} dans Documents → Factures.</p>
+      ${r.lies ? `<p>📎 ${r.lies} rattachée${r.lies > 1 ? 's' : ''} automatiquement à ${r.lies > 1 ? 'leur' : 'sa'} ligne de relevé.</p>` : ''}
+      ${r.doublons ? `<p>${r.doublons} déjà présente${r.doublons > 1 ? 's' : ''}, ignorée${r.doublons > 1 ? 's' : ''}.</p>` : ''}</div>
+      ${ids.length ? `<p><b>Ces factures viennent-elles de Dext ?</b> Si oui, elles ne seront pas renvoyées au cabinet.</p>
+      <div class="rangee"><button class="btn or" id="lDext">Oui, déjà sur Dext</button><button class="btn clair" id="lPas">Non</button></div>` : '<button class="btn plein" data-fermer>OK</button>'}`, f => {
+      const o = f.querySelector('#lDext');
+      if (o) o.onclick = () => { ids.forEach(id => { const d = docParId(id); if (d) d.dext = auj(); }); enregistrer(); fermer(); filtreDocs = 'facture'; aller('documents'); bulle('Marquées comme déjà sur Dext'); };
+      const p = f.querySelector('#lPas');
+      if (p) p.onclick = () => { fermer(); filtreDocs = 'facture'; aller('documents'); };
+    });
+  }
+
   function onDocument(info) {
+    if (info.lot) return onDocumentLot(info);
     $('#lecture').hidden = true;
     const fac = L.lireFacture(info.text, auj());
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 4000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
@@ -1086,6 +1125,7 @@
     lecture(v, texte) { $('#lectureTexte').textContent = texte || 'Lecture de la facture…'; $('#lecture').hidden = !v; },
     onDocument, onRelu, onReleve, onReleves,
     retourMail,
+    finLot,
     onRestaure(json) {
       try { const x = JSON.parse(json); if (!x.ops) throw 0; D = x; charger.apres(); enregistrer(); aller('accueil'); bulle('Sauvegarde restaurée'); }
       catch (e) { bulle('Fichier de sauvegarde illisible'); }

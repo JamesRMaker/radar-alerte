@@ -301,12 +301,42 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 String nom = store.nomDe(uri);
+                if (nom.toLowerCase().endsWith(".zip") || store.estZip(uri)) { importerZip(uri, nom); return; }
                 File f = store.copierDocument(uri, nom);
                 nouveauDocument(f, nom);
             } catch (Exception e) {
                 message("Impossible d'importer ce fichier : " + e.getMessage());
             }
         }).start();
+    }
+
+    /**
+     * Fichier ZIP (par exemple les factures téléchargées depuis Dext) : chaque PDF ou image devient une facture,
+     * lue l'une après l'autre ; la page reçoit tout le lot puis un résumé.
+     */
+    private void importerZip(Uri uri, String nomZip) {
+        js("App.lecture && App.lecture(true, 'Lecture des factures du ZIP…')");
+        int n = 0;
+        try {
+            java.util.List<File[]> fichiers = store.extraireZip(uri);
+            for (File[] fn : fichiers) {
+                File f = fn[0];
+                String texte = Ocr.lireBloquant(this, f);
+                JSONObject o = new JSONObject();
+                o.put("file", f.getName());
+                o.put("name", fn[1].getName());
+                o.put("mime", mime(f.getName()));
+                o.put("text", texte == null ? "" : texte);
+                o.put("lot", true);
+                o.put("zip", nomZip);
+                js("App.onDocument(" + o + ")");
+                n++;
+                js("App.lecture && App.lecture(true, 'Lecture des factures du ZIP… " + n + " / " + fichiers.size() + "')");
+            }
+        } catch (Exception e) {
+            message("ZIP illisible : " + e.getMessage());
+        }
+        js("App.finLot && App.finLot(" + n + ", " + JSONObject.quote(nomZip) + ")");
     }
 
     /** Le fichier est rangé : on lit le texte de la facture puis on prévient la page. */
@@ -394,7 +424,7 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("*/*");
-                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"});
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf", "application/zip", "application/x-zip-compressed"});
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 enAttenteResultat = true;
                 startActivityForResult(i, REQ_DOC);

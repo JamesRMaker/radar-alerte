@@ -132,6 +132,37 @@ class Store {
         return f;
     }
 
+    boolean estZip(Uri u) {
+        try (InputStream in = ctx.getContentResolver().openInputStream(u)) {
+            byte[] b = new byte[4];
+            return in.read(b) == 4 && b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Range chaque PDF / image du ZIP comme document. Renvoie [fichier rangé, nom d'origine]. */
+    java.util.List<File[]> extraireZip(Uri u) throws Exception {
+        java.util.List<File[]> out = new java.util.ArrayList<>();
+        try (InputStream in = ctx.getContentResolver().openInputStream(u);
+             ZipInputStream z = new ZipInputStream(in)) {
+            ZipEntry e;
+            while ((e = z.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String nom = new File(e.getName()).getName();
+                String l = nom.toLowerCase(Locale.ROOT);
+                if (nom.startsWith(".") || nom.startsWith("__")) continue;
+                String ext = l.endsWith(".pdf") ? "pdf" : (l.endsWith(".jpg") || l.endsWith(".jpeg")) ? "jpg"
+                    : l.endsWith(".png") ? "png" : l.endsWith(".webp") ? "webp" : null;
+                if (ext == null) continue;
+                File f = nouveauFichierDoc(ext);
+                try (OutputStream o = new FileOutputStream(f)) { copier(z, o); }
+                out.add(new File[]{f, new File(nom)});
+            }
+        }
+        return out;
+    }
+
     static boolean estPdf(File f) {
         try (InputStream in = new FileInputStream(f)) {
             byte[] b = new byte[1024];
