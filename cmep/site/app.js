@@ -99,16 +99,16 @@
     if (n) setTimeout(() => bulle(n + ' dépense' + (n > 1 ? 's' : '') + ' rangée' + (n > 1 ? 's' : '') + ' dans « Poste & fournitures de bureau »', 4500), 4200);
   }
   function repartirAssurances() {
-    if ((D.version || 1) >= 13) return;
+    if ((D.version || 1) >= 14) return;
     let n = 0;
     D.ops.forEach(o => {
       if (o.manuel || o.cat !== 'assur' || o.amount >= 0) return;
       const c = L.categoriser(o.label, o.amount, D.regles);
-      if (c !== 'assur' && L.CAT[c] && ['prevoyance', 'retraite_ass', 'mrp', 'pe', 'fraisgen'].includes(c)) { o.cat = c; n++; }
+      if (c !== 'assur' && L.CAT[c] && ['prevoyance', 'retraite_ass', 'mrp', 'pe', 'fraisgen', 'rcp'].includes(c)) { o.cat = c; n++; }
     });
-    D.version = 13;
+    D.version = 14;
     enregistrer();
-    if (n) setTimeout(() => bulle(n + ' assurance' + (n > 1 ? 's' : '') + ' répartie' + (n > 1 ? 's' : '') + ' (prévoyance, retraite, MRP, PE, frais généraux)', 4500), 4800);
+    if (n) setTimeout(() => bulle(n + ' assurance' + (n > 1 ? 's' : '') + ' répartie' + (n > 1 ? 's' : '') + ' (prévoyance, retraite, MRP, PE, frais généraux, RCP)', 4500), 4800);
   }
   function alignerTout() {
     if ((D.version || 1) >= 9) return;

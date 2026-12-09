@@ -218,7 +218,7 @@ eq('trésorerie reçue = recette en compta', L.typeOp({ cat: 'treso_rec', amount
 eq('Modjo', [L.categoriser('PRLV SEPA MODJO', -89), L.categoriser('CB MODJO SEANCE', -40)], ['postures', 'postures']);
 eq('ANCV', [L.categoriser('PRLV ANCV CHEQUES VACANCES', -500), L.categoriser('ANCV E-CHEQUE-VACANCES', -300)], ['ancv', 'ancv']);
 eq('Poste & bureau', ['CB LA POSTE 12/11', 'CB BUREAU VALLEE', 'CB AMAZON MKTP', 'PRLV MAILEVA'].map(x => L.categoriser(x, -20)), ['poste', 'poste', 'fourn', 'poste']);
-eq('assurances', ['PRLV MACSF PREVOYANCE', 'PRLV SWISSLIFE MADELIN RETRAITE', 'PRLV AXA MULTIRISQUE PRO', 'PRLV HISCOX PERTE D EXPLOITATION', 'PRLV MMA FRAIS GENERAUX', 'PRLV MACSF RCP', 'PRLV CARMF RETRAITE', 'PRLV PERCEPTION'].map(x => L.categoriser(x, -100)), ['prevoyance', 'retraite_ass', 'mrp', 'pe', 'fraisgen', 'assur', 'cotis', 'divers_dep']);
+eq('assurances', ['PRLV MACSF PREVOYANCE', 'PRLV SWISSLIFE MADELIN RETRAITE', 'PRLV AXA MULTIRISQUE PRO', 'PRLV HISCOX PERTE D EXPLOITATION', 'PRLV MMA FRAIS GENERAUX', 'PRLV MACSF RCP', 'PRLV CARMF RETRAITE', 'PRLV PERCEPTION', 'PRLV AXA RESPONSABILITE CIVILE', 'PRLV MAAF AUTO'].map(x => L.categoriser(x, -100)), ['prevoyance', 'retraite_ass', 'mrp', 'pe', 'fraisgen', 'rcp', 'cotis', 'divers_dep', 'rcp', 'assur']);
 eq('apprentissage par montant', [L.categoriser('PRLV MACSF', -120, { 'MACSF|120.00': 'prevoyance', MACSF: 'mrp' }), L.categoriser('PRLV MACSF', -85, { 'MACSF|120.00': 'prevoyance', MACSF: 'mrp' })], ['prevoyance', 'mrp']);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);
