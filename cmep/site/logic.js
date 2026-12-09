@@ -1078,7 +1078,35 @@
     return mt == null || Math.abs(Math.abs(o.amount) - (+mt)) < 0.005;
   }
 
+  /** Grands postes de dépenses (page d'accueil) : chaque catégorie appartient à un groupe. */
+  const GROUPES_DEP = [
+    { id: 'locaux', label: 'Locaux', ico: '🏢', cats: ['loyer', 'energie', 'entretien'] },
+    { id: 'remuneration', label: 'Rémunérations & charges sociales', ico: '👥', cats: ['remu', 'cotis', 'perso', 'retro'] },
+    { id: 'assurances', label: 'Assurances & prévoyance', ico: '🛡️', cats: ['prevoyance', 'fraisgen', 'retraite_ass', 'mutuelle', 'rcp', 'mrp', 'pe', 'assur'] },
+    { id: 'cabinet', label: 'Fonctionnement du cabinet', ico: '🩺', cats: ['medical', 'fourn', 'poste', 'info', 'telecom'] },
+    { id: 'services', label: 'Honoraires, banque & formation', ico: '📑', cats: ['honor', 'banque', 'pro', 'formation', 'postures'] },
+    { id: 'deplacements', label: 'Déplacements & repas', ico: '🚗', cats: ['vehicule', 'repas'] },
+    { id: 'impots', label: 'Impôts, emprunt & dividendes', ico: '🏛️', cats: ['taxes', 'is', 'emprunt', 'dividendes'] },
+    { id: 'hors', label: 'Hors activité (à réintégrer)', ico: '↩️', cats: ['perso_dep', 'sas_reint', 'ancv'] },
+    { id: 'divers', label: 'Divers', ico: '•', cats: ['divers_dep', 'aclasser'] },
+  ];
+  const GROUPE_DE = {};
+  GROUPES_DEP.forEach(g => g.cats.forEach(c => { GROUPE_DE[c] = g.id; }));
+  /** Dépenses regroupées : [{ id, label, ico, total, postes: [[cat, montant]…] }] triés du plus gros au plus petit. */
+  function parGroupes(parPoste) {
+    const out = GROUPES_DEP.map(g => ({ ...g, total: 0, postes: [] }));
+    const idx = {}; out.forEach(g => { idx[g.id] = g; });
+    Object.entries(parPoste).forEach(([c, v]) => {
+      if (!(v > 0)) return;
+      const g = idx[GROUPE_DE[c] || 'divers'];
+      g.total += v; g.postes.push([c, v]);
+    });
+    out.forEach(g => g.postes.sort((a, b) => b[1] - a[1]));
+    return out.filter(g => g.total > 0).sort((a, b) => b.total - a.total);
+  }
+
   const API = {
+    GROUPES_DEP, parGroupes,
     categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,

@@ -154,3 +154,17 @@ ul.pistes { padding-left: 18px; margin: 6px 0; } ul.pistes li { margin-bottom: 7
 @keyframes tourne { to { transform: rotate(360deg); } }
 #bulle { position: fixed; left: 16px; right: 16px; bottom: 84px; z-index: 30; background: #111827; color: #fff; padding: 12px 14px;
   border-radius: 12px; font-size: 14px; text-align: center; }
+
+/* grands postes de dépenses (accueil) */
+details.groupe { border-top: 1px solid var(--fond); padding: 8px 0; }
+details.groupe:first-of-type { border-top: 0; }
+details.groupe summary { list-style: none; cursor: pointer; }
+details.groupe summary::-webkit-details-marker { display: none; }
+details.groupe summary .h { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; gap: 8px; }
+details.groupe summary .h > span::after { content: ' ▸'; color: var(--gris, #94A3B8); font-size: 12px; }
+details.groupe[open] summary .h > span::after { content: ' ▾'; }
+details.groupe .sous { margin: 6px 0 2px 14px; padding-left: 10px; border-left: 3px solid var(--fond); }
+details.groupe .sous .cat-ligne { margin: 6px 0; }
+details.groupe .sous .cat-ligne .h { font-size: 13px; }
+.jauge.fine { height: 5px; }
+.jauge.fine div { opacity: .7; }

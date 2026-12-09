@@ -256,5 +256,8 @@ eq('lignes d un autre compte exclues', L.correspondancesGroupe([{ id: 'a', date:
 eq('facture couverte par le récapitulatif', L.couvertes([{ op: { id: 'p' }, d: { fac: { recap: true }, text: 'TOTAL 57.97 2570084672 07 82 41 46 82' } }], [fl('x', '0782414682', '2026-04-08', 25.99, '2570084672'), fl('y', '0782607033', '2026-03-29', 15.99, '2570084999')]).map(p => p.id), ['x']);
 eq('facture manquante', L.groupesPartiels([{ id: 'o', date: '2026-10-12', label: 'Prlv Free Mobile ++FM-222222-2', amount: -47.99, docs: [] }], [fl('x', '0782414682', '2026-10-08', 16.01), fl('y', '0782607033', '2026-09-29', 15.99), fl('z', '0782903819', '2026-10-13', 15.99)],
   { '0782414682': '222222', '0782607033': '222222', '0782903819': '222222' }).map(g => [g.ids.join(''), g.manque, g.lignes.join()]), [['xy', 15.99, '0782903819']]);
+const dansGroupe = new Set(L.GROUPES_DEP.flatMap(g => g.cats));
+eq('chaque catégorie de dépense a son groupe', L.CATS.filter(c => c.type === 'dep' && !dansGroupe.has(c.id)).map(c => c.id), []);
+eq('regroupement', L.parGroupes({ loyer: 1242, energie: 80, rcp: 170, prevoyance: 883, perso_dep: 0 }).map(g => [g.id, g.total, g.postes.map(p => p[0]).join()]), [['assurances', 1053, 'prevoyance,rcp'], ['locaux', 1322, 'loyer,energie']].sort((a, b) => b[1] - a[1]));
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

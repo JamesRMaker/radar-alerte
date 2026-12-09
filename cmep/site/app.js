@@ -295,7 +295,14 @@
       h += `<div class="carte"><h2>D'où vient l'argent</h2>${sources.map(([c, v]) => `<button class="cat-ligne" data-cat="${c}" style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b class="vert">${eur0(v)}</b></div><div class="jauge"><div style="width:${Math.max(2, v / t.rec * 100)}%;background:#22C55E"></div></div></button>`).join('')}</div>`;
     }
     if (postes.length) {
-      h += `<div class="carte"><h2>Où part l'argent</h2>${postes.map(([c, v]) => `<button class="cat-ligne" data-cat="${c}" style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b>${eur0(v)}</b></div><div class="jauge"><div style="width:${Math.max(2, v / t.dep * 100)}%"></div></div></button>`).join('')}</div>`;
+      // grands postes repliables, avec le détail par catégorie
+      const groupes = L.parGroupes(parPoste);
+      h += `<div class="carte"><h2>Où part l'argent</h2><p class="tres-petit" style="margin-top:-4px">Touchez un poste pour voir le détail.</p>${groupes.map(g => `<details class="groupe">
+        <summary><div class="h"><span>${g.ico} <b>${esc(g.label)}</b></span><b>${eur0(g.total)}</b></div>
+          <div class="jauge"><div style="width:${Math.max(2, g.total / t.dep * 100)}%"></div></div>
+          <div class="tres-petit">${Math.round(g.total / t.dep * 100)} % des dépenses${g.postes.length > 1 ? ' · ' + g.postes.length + ' postes' : ''}</div></summary>
+        <div class="sous">${g.postes.map(([c, v]) => `<button class="cat-ligne" data-cat="${c}" style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b>${eur0(v)}</b></div><div class="jauge fine"><div style="width:${Math.max(2, v / g.total * 100)}%"></div></div></button>`).join('')}</div>
+      </details>`).join('')}</div>`;
     }
     m.innerHTML = h;
     liaisonsActions();
