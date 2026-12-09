@@ -216,5 +216,6 @@ eq('Mebrouk toujours une entrée', ['VIR ME MEBROUK', 'REMBOURSEMENT MEBROUK', '
 eq('trésorerie reçue Groupe CMEP', [L.categoriser('VIR GROUPE CMEP', 5000), L.categoriser('VIR SEPA SELARL GROUPE CMEP', 5000), L.categoriser('VIR SELARL GROUPE CMEP', -5000), L.categoriser('VIR SEPA PAYMED FSE GROUPE CMEP', 5000)], ['treso_rec', 'treso_rec', 'virement', 'hon_caisse']);
 eq('trésorerie reçue = recette en compta', L.typeOp({ cat: 'treso_rec', amount: 5000 }), 'rec');
 eq('Modjo', [L.categoriser('PRLV SEPA MODJO', -89), L.categoriser('CB MODJO SEANCE', -40)], ['postures', 'postures']);
+eq('ANCV', [L.categoriser('PRLV ANCV CHEQUES VACANCES', -500), L.categoriser('ANCV E-CHEQUE-VACANCES', -300)], ['ancv', 'ancv']);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

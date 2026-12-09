@@ -169,12 +169,35 @@
     ouvrir(entete('Confirmer') + `<p>${question}</p><div class="rangee"><button class="btn clair" data-fermer>Annuler</button><button class="btn ${danger ? 'danger' : ''}" id="cOui">${esc(libOui || 'Oui')}</button></div>`,
       f => { f.querySelector('#cOui').onclick = () => { pile.length = 0; fermer(); oui(); }; });
   }
-  function optionsCategories(sel) {
+  /**
+   * Liste des catégories : seulement celles utilisées (plus la catégorie choisie et les catégories de base).
+   * « Afficher les autres catégories… » déplie la liste complète.
+   */
+  const CATS_TOUJOURS = ['divers_dep', 'autre_rec', 'perso_dep'];
+  function optionsCategories(sel, toutes) {
+    const utilisees = new Set(D.ops.map(o => o.cat));
+    const garder = c => toutes || c.id === sel || utilisees.has(c.id) || CATS_TOUJOURS.includes(c.id);
     const groupes = [['Recettes', 'rec'], ['Dépenses', 'dep'], ['Trésorerie (ni dépense ni recette)', 'neutre']];
-    return groupes.map(([g, t]) => {
-      const opts = L.CATS.filter(c => c.type === t && c.id !== 'aclasser').map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`).join('');
-      return `<optgroup label="${g}">${opts}</optgroup>`;
+    let cachees = 0;
+    const html = groupes.map(([g, t]) => {
+      const liste = L.CATS.filter(c => c.type === t && c.id !== 'aclasser');
+      cachees += liste.filter(c => !garder(c)).length;
+      const opts = liste.filter(garder).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`).join('');
+      return opts ? `<optgroup label="${g}">${opts}</optgroup>` : '';
     }).join('');
+    return html + (cachees ? `<option value="__toutes">📂 Afficher les autres catégories (${cachees})…</option>` : '');
+  }
+  /** Choisit une catégorie dans la liste, en dépliant la liste si elle n'y est pas. */
+  function choisirCat(select, id) {
+    if (![...select.options].some(op => op.value === id)) select.innerHTML = optionsCategories(id, true);
+    select.value = id;
+  }
+  /** Quand on choisit « Afficher les autres catégories », la liste complète remplace la courte. */
+  function deplier(select, avant, avecVide) {
+    if (select.value !== '__toutes') return false;
+    select.innerHTML = (avecVide ? '<option value="">Toutes les catégories</option>' : '') + optionsCategories(avant, true);
+    select.value = avant;
+    return true;
   }
   const cat = id => L.CAT[id] || L.CAT.aclasser;
 
@@ -306,7 +329,7 @@
     m.querySelectorAll('[data-f]').forEach(bt => bt.onclick = () => { if (bt.dataset.f === '__cle') filtreOps.cle = ''; else filtreOps.f = bt.dataset.f; limite = 150; vOperations(m); });
     m.querySelectorAll('[data-op]').forEach(bt => bt.onclick = () => feuilleOp(bt.dataset.op));
     $('#oReleve').onclick = importerReleve;
-    $('#oCat').onchange = e => { filtreOps.cat = e.target.value; limite = 150; vOperations(m); };
+    $('#oCat').onchange = e => { if (deplier(e.target, filtreOps.cat || '', true)) return; filtreOps.cat = e.target.value; limite = 150; vOperations(m); };
     $('#ajout').onclick = () => feuilleOp(null);
     const p = $('#plus'); if (p) p.onclick = () => { limite += 300; vOperations(m); };
   }
@@ -347,7 +370,7 @@
         sens = b.dataset.s; f.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('actif', x === b));
         // la catégorie suit le sens (dépense / recette)
         const sel = f.querySelector('#fCat'), c = L.CAT[sel.value];
-        if (c && c.type !== 'auto' && c.type !== sens) sel.value = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
+        if (c && c.type !== 'auto' && c.type !== sens) choisirCat(sel, L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles));
       });
       const majSim = () => {
         const c = f.querySelector('#fCat').value;
@@ -355,16 +378,18 @@
         const n = k ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && x.cat !== c).length : 0;
         f.querySelector('#similaires').innerHTML = (c !== catAvant && k) ? `<label class="case"><input type="checkbox" id="fApprendre" checked><span>Se souvenir : classer « ${esc(k)} » dans cette catégorie${n ? (n > 1 ? ` (et corriger les ${n} autres opérations semblables)` : ` (et corriger l'autre opération semblable)`) : ''}</span></label>` : '';
       };
-      f.querySelector('#fCat').onchange = majSim;
+      let catChoisie = o.cat;
+      f.querySelector('#fCat').onchange = e => { if (deplier(e.target, catChoisie)) return; catChoisie = e.target.value; majSim(); };
       f.querySelector('#fLib').oninput = () => {
-        if (nouveau) f.querySelector('#fCat').value = L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles);
+        if (nouveau) choisirCat(f.querySelector('#fCat'), L.categoriser(f.querySelector('#fLib').value, sens === 'rec' ? 1 : -1, D.regles));
       };
       const lire = () => {
         const v = Math.abs(L.montant(f.querySelector('#fMt').value));
         o.date = f.querySelector('#fDate').value || auj();
         o.label = f.querySelector('#fLib').value.trim() || 'Opération';
         o.amount = isNaN(v) ? 0 : (sens === 'rec' ? v : -v);
-        o.cat = f.querySelector('#fCat').value;
+        const vc = f.querySelector('#fCat').value;
+        if (vc && vc !== '__toutes') o.cat = vc;
         o.note = f.querySelector('#fNote').value.trim();
       };
       const sauver = () => {
@@ -815,8 +840,9 @@
     const isDiv = somme('is') + somme('dividendes');
     const hellodoc = -somme('hellodoc_rec');
     const treso = -somme('treso_rec');   // recette en comptabilité, pas pour l'impôt
+    const perso = somme('perso_dep');    // dépense en comptabilité, mais non déductible
     const part = partEcoulee();
-    const base = t.resultat + remu + cotis + isDiv - treso;
+    const base = t.resultat + remu + cotis + isDiv - treso + perso;
     const peutProjeter = part > 0.05 && part < 0.97;
     let P = fp.baseManuelle > 0 ? fp.baseManuelle : (peutProjeter && projeter ? base / part : base);
     const nAss = Math.max(1, Math.round(p.associes || 1));
@@ -827,7 +853,8 @@
       <p class="petit">Résultat de la société <b>avant</b> les rémunérations des gérants et leurs cotisations URSSAF/CARMF (la simulation les recalcule).</p>
       <div class="chiffre large" style="margin:8px 0"><div class="lib">${fp.baseManuelle > 0 ? 'Montant saisi' : (peutProjeter && projeter ? 'Projection sur l\'exercice complet' : libExercice(exercice))}</div><div class="val">${eur0(P)}</div></div>
       ${hellodoc ? `<p class="petit">🔄 Dont ${eur0(hellodoc)} de remboursements Hellodoc du Dr Mebrouk : ce n'est pas un revenu pour l'impôt mais sa part de la dépense Hellodoc qui revient. Cela ramène la dépense Hellodoc à la part de la société ; le bénéfice ci-dessus en tient déjà compte.</p>` : ''}
-      <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}${treso ? ` − mouvements de trésorerie reçus ${eur0(treso)}` : ''}</div>
+      <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}${treso ? ` − mouvements de trésorerie reçus ${eur0(treso)}` : ''}${perso ? ` + dépenses personnelles ${eur0(perso)}` : ''}</div>
+      ${perso ? `<p class="petit">🙋 Les ${eur0(perso)} de dépenses personnelles sont comptées en dépenses dans la comptabilité, mais rajoutées ici : elles ne sont pas déductibles du bénéfice.</p>` : ''}
       ${treso ? `<p class="petit">🏦 Les ${eur0(treso)} de mouvements de trésorerie reçus (CIC) sont comptés en recettes dans la comptabilité, mais retirés ici : ce n'est pas un revenu imposable.</p>` : ''}
       ${peutProjeter && !(fp.baseManuelle > 0) ? `<label class="case"><input type="checkbox" id="proj" ${projeter ? 'checked' : ''}><span>Projeter sur 12 mois (${Math.round(part * 100)} % de l'exercice écoulé)</span></label>` : ''}
       <label class="champ">Ou saisir un autre montant (€)<input id="baseM" inputmode="decimal" placeholder="Laisser vide = calcul automatique" value="${fp.baseManuelle > 0 ? fp.baseManuelle : ''}"></label></div>`;

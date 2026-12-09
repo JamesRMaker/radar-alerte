@@ -39,6 +39,9 @@
     { id: 'taxes', label: 'Impôts & taxes (CFE…)', type: 'dep', ico: '🧾' },
     { id: 'pro', label: 'Cotisations professionnelles (Ordre…)', type: 'dep', ico: '⚕️' },
     { id: 'entretien', label: 'Entretien & ménage', type: 'dep', ico: '🧹' },
+    { id: 'ancv', label: 'Chèques-vacances (ANCV)', type: 'dep', ico: '🏖️' },
+    // Dépense en comptabilité, mais pas déductible : réintégrée dans le bénéfice pour l'impôt
+    { id: 'perso_dep', label: 'Dépenses personnelles', type: 'dep', ico: '🙋' },
     { id: 'divers_dep', label: 'Autres dépenses', type: 'dep', ico: '•' },
     { id: 'emprunt', label: "Remboursement d'emprunt", type: 'dep', ico: '🏛️' },
     { id: 'is', label: 'Impôt sur les sociétés', type: 'dep', ico: '🏛️' },
@@ -58,6 +61,7 @@
   ];
   const REGLES_SOCIETE_DEP = [
     ['postures', ['MODJO']],
+    ['ancv', ['ANCV', 'CHEQUES VACANCES', 'CHEQUE VACANCES', 'CHEQUES-VACANCES', 'E CHEQUE VACANCES']],
     ['mutuelle', ['MUTUELLE', 'MUTUALITE', 'MUTUELLES', 'HARMONIE', 'MGEN', 'MNH', 'ALAN', 'MALAKOFF HUMANIS', 'AG2R', 'SWISSLIFE SANTE', 'SWISS LIFE SANTE', 'COMPLEMENTAIRE SANTE', 'APRIL SANTE']],
   ];
   /** Virement « SELARL » (hors Paymed / FSE) : mouvement de trésorerie entre les comptes de la société. */
@@ -838,7 +842,7 @@
         fichiers.push({ file: d.file, name: nom });
       });
       const t = typeOp(o);
-      const nature = o.cat === 'treso_rec' ? 'Recette (trésorerie, non imposable)' : t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
+      const nature = o.cat === 'perso_dep' ? 'Dépense personnelle (non déductible)' : o.cat === 'treso_rec' ? 'Recette (trésorerie, non imposable)' : t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
       const dt = o.date.split('-').reverse().join('/');
       lignes.push([dt, o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
     });
