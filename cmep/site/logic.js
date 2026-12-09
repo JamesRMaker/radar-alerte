@@ -41,6 +41,8 @@
     { id: 'pro', label: 'Cotisations professionnelles (Ordre…)', type: 'dep', ico: '⚕️' },
     { id: 'entretien', label: 'Entretien & ménage', type: 'dep', ico: '🧹' },
     { id: 'ancv', label: 'Chèques-vacances (ANCV)', type: 'dep', ico: '🏖️' },
+    // Factures de la SAS Médicale Esthetic payées par erreur par la Selarl : à lui refacturer, pas une charge de la Selarl
+    { id: 'sas_reint', label: 'Dépenses à réintégrer sur la SAS (Médicale Esthetic)', type: 'dep', ico: '↩️' },
     // Dépense en comptabilité, mais pas déductible : réintégrée dans le bénéfice pour l'impôt
     { id: 'perso_dep', label: 'Dépenses personnelles', type: 'dep', ico: '🙋' },
     { id: 'divers_dep', label: 'Autres dépenses', type: 'dep', ico: '•' },
@@ -844,7 +846,7 @@
         fichiers.push({ file: d.file, name: nom });
       });
       const t = typeOp(o);
-      const nature = o.cat === 'perso_dep' ? 'Dépense personnelle (non déductible)' : o.cat === 'treso_rec' ? 'Recette (trésorerie, non imposable)' : t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
+      const nature = o.cat === 'sas_reint' ? 'Dépense à refacturer à la SAS Médicale Esthetic (non déductible)' : o.cat === 'perso_dep' ? 'Dépense personnelle (non déductible)' : o.cat === 'treso_rec' ? 'Recette (trésorerie, non imposable)' : t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
       const dt = o.date.split('-').reverse().join('/');
       lignes.push([dt, o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
     });

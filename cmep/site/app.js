@@ -185,7 +185,7 @@
    * Liste des catégories : seulement celles utilisées (plus la catégorie choisie et les catégories de base).
    * « Afficher les autres catégories… » déplie la liste complète.
    */
-  const CATS_TOUJOURS = ['divers_dep', 'autre_rec', 'perso_dep'];
+  const CATS_TOUJOURS = ['divers_dep', 'autre_rec', 'perso_dep', 'sas_reint'];
   function optionsCategories(sel, toutes) {
     const utilisees = new Set(D.ops.map(o => o.cat));
     const garder = c => toutes || c.id === sel || utilisees.has(c.id) || CATS_TOUJOURS.includes(c.id);
@@ -254,6 +254,8 @@
     if (an.aClasser) al.push(`<button class="alerte" data-go="aclasser"><span class="ico">❔</span><span><b>${an.aClasser} opération${an.aClasser > 1 ? 's' : ''} à classer</b><br><span class="petit">Choisissez une catégorie : l'appli s'en souviendra.</span></span></button>`);
     if (an.sansPiece.length) al.push(`<button class="alerte" data-go="sanspiece"><span class="ico">📎</span><span><b>${an.sansPiece.length} dépense${an.sansPiece.length > 1 ? 's' : ''} sans justificatif</b> (${eur0(an.montantSansPiece)})<br><span class="petit">Une dépense sans facture peut être refusée en cas de contrôle.</span></span></button>`);
     if (an.hausses.length) al.push(`<button class="alerte bleue" data-go="optimiser"><span class="ico">📈</span><span><b>${an.hausses.length} hausse${an.hausses.length > 1 ? 's' : ''} de prix repérée${an.hausses.length > 1 ? 's' : ''}</b><br><span class="petit">Abonnements dont le prix a augmenté.</span></span></button>`);
+    const aRecuperer = -ops.filter(o => o.cat === 'sas_reint').reduce((x, o) => x + o.amount, 0);
+    if (aRecuperer > 0) al.push(`<button class="alerte bleue" data-cat="sas_reint"><span class="ico">↩️</span><span><b>${eur0(aRecuperer)} à réintégrer sur la SAS Médicale Esthetic</b><br><span class="petit">Factures de la SAS réglées par erreur par la Selarl.</span></span></button>`);
     echeances().forEach(e => al.push(`<button class="alerte" data-doc="${e.d.id}"><span class="ico">${dossierDe(e.d) === 'contrat' ? '📝' : '⏰'}</span><span><b>${esc(titreDoc(e.d))}</b><br><span class="petit">${e.txt}</span></span></button>`));
     if (al.length) h += al.join('');
     // barres mensuelles
@@ -853,8 +855,9 @@
     const hellodoc = -somme('hellodoc_rec');
     const treso = -somme('treso_rec');   // recette en comptabilité, pas pour l'impôt
     const perso = somme('perso_dep');    // dépense en comptabilité, mais non déductible
+    const sas = somme('sas_reint');      // factures de la SAS payées par erreur : pas une charge de la Selarl
     const part = partEcoulee();
-    const base = t.resultat + remu + cotis + isDiv - treso + perso;
+    const base = t.resultat + remu + cotis + isDiv - treso + perso + sas;
     const peutProjeter = part > 0.05 && part < 0.97;
     let P = fp.baseManuelle > 0 ? fp.baseManuelle : (peutProjeter && projeter ? base / part : base);
     const nAss = Math.max(1, Math.round(p.associes || 1));
@@ -865,7 +868,8 @@
       <p class="petit">Résultat de la société <b>avant</b> les rémunérations des gérants et leurs cotisations URSSAF/CARMF (la simulation les recalcule).</p>
       <div class="chiffre large" style="margin:8px 0"><div class="lib">${fp.baseManuelle > 0 ? 'Montant saisi' : (peutProjeter && projeter ? 'Projection sur l\'exercice complet' : libExercice(exercice))}</div><div class="val">${eur0(P)}</div></div>
       ${hellodoc ? `<p class="petit">🔄 Dont ${eur0(hellodoc)} de remboursements Hellodoc du Dr Mebrouk : ce n'est pas un revenu pour l'impôt mais sa part de la dépense Hellodoc qui revient. Cela ramène la dépense Hellodoc à la part de la société ; le bénéfice ci-dessus en tient déjà compte.</p>` : ''}
-      <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}${treso ? ` − mouvements de trésorerie reçus ${eur0(treso)}` : ''}${perso ? ` + dépenses personnelles ${eur0(perso)}` : ''}</div>
+      <div class="petit">Recettes − dépenses ${eur0(t.resultat)} + rémunération ${eur0(remu)} + cotisations ${eur0(cotis)}${isDiv ? ` + impôt sur les sociétés et dividendes ${eur0(isDiv)}` : ''}${treso ? ` − mouvements de trésorerie reçus ${eur0(treso)}` : ''}${perso ? ` + dépenses personnelles ${eur0(perso)}` : ''}${sas ? ` + dépenses à réintégrer sur la SAS ${eur0(sas)}` : ''}</div>
+      ${sas ? `<p class="petit">↩️ Les ${eur0(sas)} de factures de la SAS Médicale Esthetic payées par la Selarl sont rajoutées ici : ce ne sont pas des charges de la Selarl, elles sont à refacturer à la SAS.</p>` : ''}
       ${perso ? `<p class="petit">🙋 Les ${eur0(perso)} de dépenses personnelles sont comptées en dépenses dans la comptabilité, mais rajoutées ici : elles ne sont pas déductibles du bénéfice.</p>` : ''}
       ${treso ? `<p class="petit">🏦 Les ${eur0(treso)} de mouvements de trésorerie reçus (CIC) sont comptés en recettes dans la comptabilité, mais retirés ici : ce n'est pas un revenu imposable.</p>` : ''}
       ${peutProjeter && !(fp.baseManuelle > 0) ? `<label class="case"><input type="checkbox" id="proj" ${projeter ? 'checked' : ''}><span>Projeter sur 12 mois (${Math.round(part * 100)} % de l'exercice écoulé)</span></label>` : ''}
