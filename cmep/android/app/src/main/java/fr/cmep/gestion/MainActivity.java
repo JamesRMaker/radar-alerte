@@ -327,6 +327,7 @@ public class MainActivity extends Activity {
                 o.put("name", fn[1].getName());
                 o.put("mime", mime(f.getName()));
                 o.put("text", texte == null ? "" : texte);
+                ajouterMotsComptes(o, f, texte);
                 o.put("lot", true);
                 o.put("zip", nomZip);
                 js("App.onDocument(" + o + ")");
@@ -349,9 +350,23 @@ public class MainActivity extends Activity {
                 o.put("name", nom);
                 o.put("mime", mime(f.getName()));
                 o.put("text", texte == null ? "" : texte);
+                ajouterMotsComptes(o, f, texte);
                 js("App.onDocument(" + o + ")");
             } catch (Exception ignored) { }
         });
+    }
+
+    /**
+     * Comptes annuels (plaquette ou liasse de l'expert-comptable) : on joint les mots avec leur position,
+     * pour que la page retrouve les colonnes N et N-1 du compte de résultat.
+     */
+    private void ajouterMotsComptes(JSONObject o, File f, String texte) {
+        try {
+            if (texte == null || !f.getName().toLowerCase().endsWith(".pdf")) return;
+            String u = java.text.Normalizer.normalize(texte, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toUpperCase();
+            if (!(u.contains("COMPTE DE RESULTAT") && u.contains("CHIFFRE D"))) return;
+            o.put("mots", new JSONArray(PdfMots.extraire(this, f)));
+        } catch (Throwable ignored) { }
     }
 
     private Uri uriPartage(File f) {
@@ -495,7 +510,9 @@ public class MainActivity extends Activity {
                         if (!f.exists()) continue;
                         JSONObject o = new JSONObject();
                         o.put("file", nom);
-                        o.put("text", Ocr.lireBloquant(MainActivity.this, f));
+                        String t = Ocr.lireBloquant(MainActivity.this, f);
+                        o.put("text", t);
+                        ajouterMotsComptes(o, f, t);
                         out.put(o);
                         final int n = i + 1, total = a.length();
                         js("App.lecture(true,'Lecture des factures : " + n + " / " + total + "')");

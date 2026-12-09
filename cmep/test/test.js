@@ -261,5 +261,16 @@ eq('chaque catégorie de dépense a son groupe', L.CATS.filter(c => c.type === '
 eq('regroupement', L.parGroupes({ loyer: 1242, energie: 80, rcp: 170, prevoyance: 883, perso_dep: 0 }).map(g => [g.id, g.total, g.postes.map(p => p[0]).join()]), [['assurances', 1053, 'prevoyance,rcp'], ['locaux', 1322, 'loyer,energie']].sort((a, b) => b[1] - a[1]));
 eq('indus', ['PRLV CPAM DE SEINE ET MARNE INDU 2026', 'VIR REMBOURSEMENT INDU CPAM', 'CHQ TROP PERCU CPAM'].map(x => L.categoriser(x, -250)), ['indus', 'indus', 'indus']);
 eq('CPAM reçue reste une recette', L.categoriser('VIR CPAM 77 PAIEMENT', 500) !== 'indus', true);
+// comptes annuels : mots avec leur position (montants coupés « 197 370 », colonnes N et N-1)
+const mot = (y, x, t) => ({ p: 1, y, x, x2: x + t.length * 5, t });
+const motsCa = [mot(10, 10, 'Du'), mot(10, 25, '01/01/2025'), mot(10, 80, 'au'), mot(10, 95, '31/12/2025'), mot(12, 300, 'Du'), mot(12, 315, '01/01/2025'), mot(12, 400, 'Du'), mot(12, 415, '01/03/2024'),
+  mot(20, 10, "Chiffre"), mot(20, 50, "d'affaires"), mot(20, 100, 'net'), mot(20, 250, '100'), mot(20, 270, '000'), mot(20, 340, '120'), mot(20, 360, '000'), mot(20, 420, '90'), mot(20, 435, '500'),
+  mot(30, 10, 'Salaires'), mot(30, 340, '50'), mot(30, 355, '000'), mot(30, 420, '45'), mot(30, 435, '000'),
+  mot(40, 10, "CHARGES"), mot(40, 60, "D'EXPLOITATION"), mot(40, 340, '110'), mot(40, 360, '000'), mot(40, 420, '95'), mot(40, 435, '000'),
+  mot(50, 10, 'Intérêts'), mot(50, 60, 'et'), mot(50, 75, 'charges'), mot(50, 420, '800'),
+  mot(60, 10, 'BÉNÉFICE'), mot(60, 60, 'OU'), mot(60, 75, 'PERTE'), mot(60, 340, '9'), mot(60, 350, '000'), mot(60, 420, '-4'), mot(60, 432, '500')];
+const lca = L.lireComptesAnnuels(motsCa);
+eq('comptes annuels', [lca.fin, lca.n.ca, lca.n.salaires, lca.n.chargesExpl, lca.n.interets, lca.n.resultat, lca.n1.ca, lca.n1.interets, lca.n1.resultat, lca.debutN1], ['2025-12-31', 120000, 50000, 110000, 0, 9000, 90500, 800, -4500, '2024-03-01']);
+eq('historique', L.historiqueComptes([lca]).map(x => [x.annee, x.mois, x.ca]), [[2024, 10, 90500], [2025, 12, 120000]]);
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

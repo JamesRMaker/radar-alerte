@@ -295,6 +295,7 @@
       max = Math.max(max, v.rec, v.dep);
       mois.push({ l: COURTS[mm], ...v });
     }
+    h += carteEvolution(t);
     h += `<div class="carte"><h2>Mois par mois</h2><div class="mois">${mois.map(x => `<div class="m"><div class="duo"><div class="b r" style="height:${x.rec / max * 100}%"></div><div class="b d" style="height:${x.dep / max * 100}%"></div></div><div class="l">${x.l}</div></div>`).join('')}</div>
       <div class="legende"><span><i style="background:#4ADE80"></i>Recettes</span><span><i style="background:#F87171"></i>Dépenses</span></div></div>`;
     // postes de dépenses
@@ -327,6 +328,29 @@
       else aller('operations', { f: g, q: '', cle: '', cat: '' });
     });
   }
+  /** Évolution d'une année sur l'autre, d'après les comptes annuels importés + l'année en cours. */
+  function carteEvolution(t) {
+    const hist = L.historiqueComptes(D.docs.filter(d => d.comptes).map(d => d.comptes)).slice(-4);
+    if (!hist.length) return `<div class="carte"><h2>📈 Évolution sur plusieurs années</h2><p class="petit">Importez les comptes annuels envoyés par votre expert-comptable (PDF « comptes annuels » ou « plaquette ») : l'appli reprend le chiffre d'affaires, les charges et le résultat de chaque année.</p></div>`;
+    const max = Math.max(...hist.map(x => Math.max(x.ca || 0, x.charges || 0)), 1);
+    const an = x => x.annee + (x.mois && x.mois < 12 ? '*' : '');
+    const k = v => v == null ? '—' : (Math.abs(v) >= 1000 ? Math.round(v / 1000) + ' k' : Math.round(v) + '');
+    const evo = (a, b, charge) => a == null || !b ? '' : (() => { const p = Math.round((a - b) / Math.abs(b) * 100); return `<span class="${(p >= 0) !== !!charge ? 'vert' : 'rouge'}"> ${p >= 0 ? '+' : ''}${p} %</span>`; })();
+    const der = hist[hist.length - 1], prec = hist[hist.length - 2];
+    const lignes = [['Chiffre d\'affaires', 'ca'], ['Achats', 'achats'], ['Charges externes', 'externes'], ['Impôts & taxes', 'taxes'], ['Salaires', 'salaires'], ['Charges sociales', 'sociales'], ['Amortissements', 'amort'], ['Impôt sur les sociétés', 'is'], ['Total des charges', 'charges'], ['Résultat', 'resultat']];
+    let h = `<div class="carte"><h2>📈 Évolution sur plusieurs années</h2>
+      <div class="mois evol">${hist.map(x => `<div class="m"><div class="duo"><div class="b r" style="height:${(x.ca || 0) / max * 100}%"></div><div class="b d" style="height:${(x.charges || 0) / max * 100}%"></div></div><div class="l">${an(x)}</div><div class="tres-petit ${x.resultat >= 0 ? 'vert' : 'rouge'}">${k(x.resultat)}</div></div>`).join('')}</div>
+      <div class="legende"><span><i style="background:#4ADE80"></i>Chiffre d'affaires</span><span><i style="background:#F87171"></i>Charges</span><span>sous l'année : résultat</span></div>
+      <table class="evol-table"><tr><th></th>${hist.map(x => `<th>${an(x)}</th>`).join('')}</tr>
+      ${lignes.map(([l, c]) => `<tr${c === 'resultat' || c === 'ca' ? ' class="fort"' : ''}><td>${l}</td>${hist.map(x => `<td>${k(x[c])}</td>`).join('')}</tr>`).join('')}</table>`;
+    if (prec) h += `<p class="petit">${der.annee} par rapport à ${prec.annee} : chiffre d'affaires${evo(der.ca, prec.ca)}, charges${evo(der.charges, prec.charges, true)}, résultat ${eur0(der.resultat || 0)} (${eur0(prec.resultat || 0)} en ${prec.annee}).</p>`;
+    if (hist.some(x => x.mois && x.mois < 12)) h += `<p class="tres-petit">* exercice de ${hist.find(x => x.mois < 12).mois} mois (premier exercice).</p>`;
+    const enCours = exercice > der.annee ? exercice : null;
+    if (enCours && t) h += `<p class="tres-petit">${enCours} (en cours, d'après les relevés importés) : recettes ${eur0(t.rec)}, dépenses ${eur0(t.dep)}. Ces montants suivent la banque (encaissements, décaissements) : ils ne se comparent pas exactement aux comptes annuels.</p>`;
+    h += `<p class="tres-petit">Montants en milliers d'euros (k), repris des comptes annuels de l'expert-comptable.</p></div>`;
+    return h;
+  }
+
   function liaisonsActions() {
     const p = $('#aPhoto'), r = $('#aReleve');
     if (p) p.onclick = () => photo(null);
@@ -910,6 +934,7 @@
     const fac = L.lireFacture(texte, auj());
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 20000), fac, dossier: lot.dossier, lot: info.zip || '' };
     D.docs.push(d);
+    if (comptesAnnuels(d, info)) { lot.comptes = (lot.comptes || 0) + 1; enregistrer(); return; }
     if (lot.dossier === 'facture') {
       const c = L.correspondances(D.ops, fac);
       if (c.length === 1 && fac.date) { rattacher(d.id, c[0].id); lot.lies++; }
@@ -945,7 +970,8 @@
     ouvrir(entete('Factures importées') + `<div class="carte">
       <p>🧾 <b>${ids.length}</b> facture${ids.length > 1 ? 's' : ''} ajoutée${ids.length > 1 ? 's' : ''} dans Documents → Factures.</p>
       ${r.lies ? `<p>📎 ${r.lies} rattachée${r.lies > 1 ? 's' : ''} automatiquement à ${r.lies > 1 ? 'leur' : 'sa'} ligne de relevé.</p>` : ''}
-      ${r.doublons ? `<p>${r.doublons} déjà présente${r.doublons > 1 ? 's' : ''}, ignorée${r.doublons > 1 ? 's' : ''}.</p>` : ''}</div>
+      ${r.doublons ? `<p>${r.doublons} déjà présente${r.doublons > 1 ? 's' : ''}, ignorée${r.doublons > 1 ? 's' : ''}.</p>` : ''}
+      ${r.comptes ? `<p>📈 ${r.comptes} comptes annuels repris : voir « Évolution sur plusieurs années » sur l'accueil.</p>` : ''}</div>
       ${ids.length ? `<p><b>Ces factures viennent-elles de Dext ?</b> Si oui, elles ne seront pas renvoyées au cabinet.</p>
       <div class="rangee"><button class="btn or" id="lDext">Oui, déjà sur Dext</button><button class="btn clair" id="lPas">Non</button></div>` : '<button class="btn plein" data-fermer>OK</button>'}`, f => {
       const o = f.querySelector('#lDext');
@@ -955,12 +981,27 @@
     });
   }
 
+  /** Plaquette / comptes annuels de l'expert-comptable : rangés dans Administratif, chiffres repris pour l'évolution. */
+  function comptesAnnuels(d, info) {
+    const c = info && info.mots ? L.lireComptesAnnuels(info.mots) : null;
+    if (!c) return false;
+    d.comptes = c; d.dossier = 'admin'; d.dateDoc = c.fin;
+    d.titre = 'Comptes annuels ' + c.fin.slice(0, 4);
+    delete d.fac;
+    return true;
+  }
+
   function onDocument(info) {
     if (info.lot) return onDocumentLot(info);
     $('#lecture').hidden = true;
     const fac = L.lireFacture(info.text, auj());
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 20000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
     D.docs.push(d);
+    if (comptesAnnuels(d, info)) {
+      enregistrer(); pile.length = 0; fermer(); aller('accueil');
+      bulle(`📈 ${d.titre} repris : chiffre d'affaires ${eur0(d.comptes.n.ca)}, résultat ${eur0(d.comptes.n.resultat || 0)}`, 5000);
+      return;
+    }
     enregistrer();
     if (d.dossier !== 'facture') {
       // contrat, statuts, administratif : pas de rattachement à une opération
@@ -1039,6 +1080,7 @@
       if (!d || !x.text) return;
       const avant = d.fac && d.fac.amount;
       d.text = x.text.slice(0, 20000);
+      if (comptesAnnuels(d, x)) return;
       d.fac = L.lireFacture(x.text, auj());
       if (d.fac.amount !== avant) changes++;
     });

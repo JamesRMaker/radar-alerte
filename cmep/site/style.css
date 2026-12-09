@@ -168,3 +168,12 @@ details.groupe .sous .cat-ligne { margin: 6px 0; }
 details.groupe .sous .cat-ligne .h { font-size: 13px; }
 .jauge.fine { height: 5px; }
 .jauge.fine div { opacity: .7; }
+
+/* évolution sur plusieurs années (accueil) */
+.mois.evol .m { flex: 1; }
+.mois.evol .duo { height: 90px; }
+.evol-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.evol-table th { text-align: right; color: var(--gris); font-weight: 600; padding: 3px 2px; }
+.evol-table td { text-align: right; padding: 3px 2px; border-top: 1px solid var(--fond); }
+.evol-table td:first-child { text-align: left; color: var(--gris); }
+.evol-table tr.fort td { font-weight: 700; color: inherit; }

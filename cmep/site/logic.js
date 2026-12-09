@@ -1080,6 +1080,106 @@
     return mt == null || Math.abs(Math.abs(o.amount) - (+mt)) < 0.005;
   }
 
+  // ------------------------------------------------------------------ comptes annuels de l'expert-comptable
+  /** Lignes du compte de résultat qu'on reprend, dans l'ordre où on les cherche. */
+  const POSTES_COMPTES = [
+    ['ca', /^(MONTANT NET DU )?CHIFFRE D AFFAIRES( NET)?\b/],
+    ['produitsExpl', /^(TOTAL DES )?PRODUITS D EXPLOITATION\b/],
+    ['achats', /^ACHATS DE MATIERES PREMIERES/],
+    ['externes', /^AUTRES ACHATS ET CHARGES EXTERNES/],
+    ['taxes', /^IMPOTS TAXES ET VERSEMENTS/],
+    ['salaires', /^SALAIRES\b/],
+    ['sociales', /^(CHARGES|COTISATIONS) SOCIALES\b/],
+    ['amort', /^(DOTATIONS AUX )?AMORTISSEMENTS SUR IMMOBILISATIONS/],
+    ['chargesExpl', /^(TOTAL DES )?CHARGES D EXPLOITATION\b/],
+    ['resExpl', /^RESULTAT D EXPLOITATION\b/],
+    ['interets', /^INTERETS ET CHARGES/],
+    ['resExcep', /^RESULTAT EXCEPTIONNEL\b/],
+    ['is', /^IMPOTS SUR LES BENEFICES\b/],
+    ['produits', /^TOTAL DES PRODUITS\b(?! D EXPLOITATION| FINANCIERS| EXCEPTIONNELS)/],
+    ['charges', /^TOTAL DES CHARGES\b(?! D EXPLOITATION| FINANCIERES| EXCEPTIONNELLES)/],
+    ['resultat', /^BENEFICE OU PERTE\b/],
+  ];
+
+  /**
+   * Compte de résultat d'une plaquette de comptes annuels, à partir des mots et de leur position
+   * (les montants « 197 370 » sont coupés en deux mots ; seule la position sépare les colonnes N et N-1).
+   * Renvoie { fin, debut, n: {ca, …}, n1: {…} } ou null.
+   */
+  function lireComptesAnnuels(mots) {
+    if (!mots || !mots.length) return null;
+    // lignes : même page, même hauteur
+    const tri = mots.slice().sort((a, b) => a.p - b.p || a.y - b.y || a.x - b.x);
+    const lignes = [];
+    tri.forEach(m => {
+      const l = lignes[lignes.length - 1];
+      if (l && l.p === m.p && Math.abs(l.y - m.y) <= 2.5) l.m.push(m); else lignes.push({ p: m.p, y: m.y, m: [m] });
+    });
+    let fin = null, debut = null, debutN1 = null, colN = null, colN1 = null;
+    const res = { n: {}, n1: {} };
+    for (const l of lignes) {
+      l.m.sort((a, b) => a.x - b.x);
+      const txt = l.m.map(m => m.t).join(' ');
+      if (!fin) {
+        const d = txt.match(/(?:Du|du)\s+(\d{2}\/\d{2}\/\d{4})\s+au\s+(\d{2}\/\d{2}\/\d{4})/);
+        if (d) { debut = date(d[1]); fin = date(d[2]); }
+      }
+      // en-tête des deux colonnes « Du 01/01/2023   Du 01/03/2022 » : début de l'exercice N-1 (premier exercice plus court)
+      if (!debutN1) {
+        const ds = [...txt.matchAll(/Du\s+(\d{2}\/\d{2}\/\d{4})/g)].map(m => date(m[1])).filter(Boolean);
+        if (ds.length >= 2 && debut) debutN1 = ds.find(x => x < debut) || null;
+      }
+      // montants : chiffres collés par petits écarts (« 197 370 »), un « - » devant pour les pertes
+      const nombres = [];
+      let cur = null;
+      l.m.forEach(m => {
+        const t = m.t.replace(/ /g, '');
+        const groupe = /^-?\d{1,3}$/.test(t) || cur && /^\d{3}$/.test(t);
+        if (groupe && cur && /^\d{3}$/.test(t) && m.x - cur.x2 < 6) { cur.v = cur.v * 1000 + (cur.neg ? -1 : 1) * 0 + +t * (cur.neg ? -1 : 1); cur.s += t; cur.x2 = m.x2; return; }
+        if (/^-?\d{1,3}$/.test(t)) { cur = { v: +t, neg: t[0] === '-', s: t, x: m.x, x2: m.x2 }; nombres.push(cur); return; }
+        cur = null;
+      });
+      nombres.forEach(n => { n.v = +n.s; });
+      const libelle = sansAccents(l.m.filter(m => !/^[-\d]/.test(m.t)).map(m => m.t).join(' ')).toUpperCase()
+        .replace(/[^A-Z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+      // colonnes : une ligne de total avec deux montants donne la place de N et de N-1 (montants alignés à droite)
+      if (!colN && nombres.length >= 2 && /CHARGES D EXPLOITATION|PRODUITS D EXPLOITATION/.test(libelle)) {
+        colN = nombres[nombres.length - 2].x2; colN1 = nombres[nombres.length - 1].x2;
+      }
+      const poste = POSTES_COMPTES.find(([, re]) => re.test(libelle));
+      if (!poste || !nombres.length) continue;
+      const k = poste[0];
+      const place = n => colN == null ? (n === nombres[nombres.length - 1] && nombres.length >= 2 ? 'n1' : 'n')
+        : Math.abs(n.x2 - colN) <= Math.abs(n.x2 - colN1) ? 'n' : 'n1';
+      // N = le montant le plus à droite de la colonne N (le CA a aussi France / Export avant le total)
+      let vn = null, vn1 = null;
+      nombres.forEach(n => { if (place(n) === 'n') vn = n.v; else vn1 = n.v; });
+      if (vn != null && res.n[k] == null) res.n[k] = vn;
+      if (vn1 != null && res.n1[k] == null) res.n1[k] = vn1;
+      if (colN != null && res.n[k] == null && vn == null) res.n[k] = 0;   // poste vide en N, présent en N-1
+    }
+    if (!fin || res.n.ca == null) return null;
+    return { fin, debut, debutN1, n: res.n, n1: res.n1 };
+  }
+
+  /**
+   * Années connues d'après les comptes annuels importés : [{ annee, ca, …, source }] du plus ancien au plus récent.
+   * Une année vient de préférence des comptes où elle est l'exercice N (sinon de la colonne N-1 de l'année d'après).
+   */
+  function historiqueComptes(liste) {
+    const parAnnee = {};
+    liste.filter(c => c && c.fin).forEach(c => {
+      const a = +c.fin.slice(0, 4);
+      parAnnee[a] = { ...(parAnnee[a] && parAnnee[a].principal ? {} : parAnnee[a]), ...c.n, annee: a, debut: c.debut, fin: c.fin, principal: true };
+      if (c.n1 && Object.keys(c.n1).length && !(parAnnee[a - 1] && parAnnee[a - 1].principal)) parAnnee[a - 1] = { ...c.n1, annee: a - 1, debut: c.debutN1 || null, principal: false };
+    });
+    return Object.values(parAnnee).sort((x, y) => x.annee - y.annee).map(x => {
+      const d = x.debut ? new Date(x.debut + 'T00:00:00Z') : null;
+      x.mois = d ? (x.annee - d.getUTCFullYear()) * 12 + (12 - d.getUTCMonth()) : 12;
+      return x;
+    });
+  }
+
   /** Grands postes de dépenses (page d'accueil) : chaque catégorie appartient à un groupe. */
   const GROUPES_DEP = [
     { id: 'locaux', label: 'Locaux', ico: '🏢', cats: ['loyer', 'energie', 'entretien'] },
@@ -1110,7 +1210,7 @@
   }
 
   const API = {
-    GROUPES_DEP, parGroupes,
+    GROUPES_DEP, parGroupes, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
