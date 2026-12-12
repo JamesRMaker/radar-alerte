@@ -230,11 +230,11 @@ eq('HelloDoc 3 pages', [L.lireFacture(hd, '2026-12-09').amount, L.lireFacture(hd
 eq('facture à 0 € (pas une date)', L.lireFacture('HELLODOC\nTotal € HT 0,00\nTotal à payer € TTC 0,00\nCondition de paiement:Jusqu au 05.12.2026 sans déduction', '2026-12-09').amount, 0);
 eq('montant Free « 15.99 e »', [L.lireFacture('Site Internet : mobile.free.fr\nFacture no 2708580129 du 13 octobre 2026\nTotal de la facture HT 13.33 e\nTVA [20.00%] 2.66 e\nSomme à payer TTC* 15.99 e', '2026-12-09').amount, L.lireFacture('Site Internet : mobile.free.fr\nSomme à payer TTC* 15.99 e', '2026-12-09').vendor], [15.99, 'Free Mobile']);
 const fm = (id, date, amount) => ({ id, fac: { vendor: 'Free Mobile', date, amount } });
-const gr = L.correspondancesGroupe([
+const gr = L.rapprocherFree([
   { id: 'x', date: '2026-11-12', label: 'Prlv Free Mobile ++FM-16076389-2', amount: -41.98, docs: [] },
   { id: 'y', date: '2026-11-12', label: 'Prlv Free Mobile ++FM-14065325-2', amount: -47.97, docs: [] },
   { id: 'z', date: '2026-11-12', label: 'CB BOULANGERIE', amount: -31.98, docs: [] },
-], [fm('a', '2026-10-24', 19.99), fm('b', '2026-10-29', 19.99), fm('c', '2026-11-08', 2), fm('d', '2026-10-13', 15.99), fm('e', '2026-10-29', 15.99), fm('f', '2026-11-08', 15.99), fm('g', '2026-09-29', 19.99)]);
+], [fm('a', '2026-10-24', 19.99), fm('b', '2026-10-29', 19.99), fm('c', '2026-11-08', 2), fm('d', '2026-10-13', 15.99), fm('e', '2026-10-29', 15.99), fm('f', '2026-11-08', 15.99), fm('g', '2026-09-29', 19.99)], {});
 eq('Free : 3 factures pour un prélèvement', gr.map(g => [g.op.id, g.ids.sort().join('')]), [['x', 'abc'], ['y', 'def']]);
 // HelloDoc : 330 € tous les mois → chaque facture va au bon prélèvement (numéro dans le libellé, sinon le plus proche après)
 const hdf = (id, date, numero) => ({ id, fac: { vendor: 'HelloDoc', date, amount: 330, numero } });

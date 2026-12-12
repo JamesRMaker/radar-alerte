@@ -807,7 +807,7 @@
     ops.filter(o => estPrelevementFree(o) && (o.docs || []).length).forEach(o => {
       const free = o.docs.filter(id => estDocFree(docsParId[id]));
       if (!free.length) return;
-      const lignesF = free.filter(id => estFactureLigneFree(docsParId[id]));
+      const lignesF = free.filter(id => { const d = docsParId[id]; return d.fac.vendor === 'Free Mobile' && !d.fac.recap && d.fac.amount > 0; });
       const cible = Math.abs(o.amount);
       let garde = null;
       // meilleur sous-ensemble : un même compte, une facture par ligne, somme = montant prélevé
@@ -816,8 +816,8 @@
         if (choix.length >= 2 && Math.abs(somme - cible) < 0.05) { garde = choix.slice(); return; }
         for (let k = i; k < lignesF.length; k++) {
           const d = docsParId[lignesF[k]];
-          if (choix.some(id => docsParId[id].fac.ligne === d.fac.ligne)) continue;
-          if (choix.length && groupes[docsParId[choix[0]].fac.ligne] !== groupes[d.fac.ligne]) continue;
+          if (d.fac.ligne && choix.some(id => docsParId[id].fac.ligne === d.fac.ligne)) continue;
+          if (d.fac.ligne && choix.some(id => docsParId[id].fac.ligne && groupes[docsParId[id].fac.ligne] !== groupes[d.fac.ligne])) continue;
           if (somme + d.fac.amount > cible + 0.05) continue;
           choix.push(lignesF[k]); essai(k + 1, choix, somme + d.fac.amount); choix.pop();
         }
@@ -867,6 +867,27 @@
       });
       const exact = essais.filter(x => x.choix.length >= 2 && Math.abs(x.somme - cible) < 0.05).sort((a, b) => a.ec - b.ec)[0];
       if (exact) { exact.choix.forEach(x => pris.add(x.d.id)); out.push({ op: o, ids: exact.choix.map(x => x.d.id) }); return; }
+      // factures dont le numéro de ligne n'a pas été lu : 3 factures Free Mobile (sinon 2 ou 4) dont la somme fait le montant
+      const cand = docs.filter(d => d.fac && d.fac.vendor === 'Free Mobile' && !d.fac.recap && d.fac.amount > 0 && d.fac.date && !pris.has(d.id))
+        .map(d => ({ d, e: jo - jour(d.fac.date) })).filter(x => x.e >= 0 && x.e <= 40).sort((a, b) => a.e - b.e).slice(0, 14);
+      if (cand.some(x => !x.d.fac.ligne)) {
+        let best = null;
+        const essai = (i, choix, somme) => {
+          if (choix.length >= 2 && Math.abs(somme - cible) < 0.05) {
+            const ec = choix.reduce((t, x) => t + x.e, 0), rang = Math.abs(choix.length - 3);
+            if (!best || rang < best.rang || rang === best.rang && ec < best.ec) best = { choix: choix.slice(), ec, rang };
+          }
+          if (choix.length === 4) return;
+          for (let k = i; k < cand.length; k++) {
+            const x = cand[k];
+            if (somme + x.d.fac.amount > cible + 0.05) continue;
+            if (x.d.fac.ligne && choix.some(y => y.d.fac.ligne === x.d.fac.ligne || y.d.fac.ligne && groupes[y.d.fac.ligne] !== groupes[x.d.fac.ligne])) continue;
+            choix.push(x); essai(k + 1, choix, somme + x.d.fac.amount); choix.pop();
+          }
+        };
+        essai(0, [], 0);
+        if (best) { best.choix.forEach(x => pris.add(x.d.id)); out.push({ op: o, ids: best.choix.map(x => x.d.id) }); return; }
+      }
       const partiels = essais.filter(x => x.manquantes.length && x.somme < cible - 0.05 && x.choix.length >= 2);
       if (partiels.length === 1) {
         const x = partiels[0];
