@@ -296,5 +296,7 @@ eq('libellé banque ou nom choisi', ['PRLV SEPA HISCOX', 'PRELEVEMENT AXA', 'AXA
   const a = L.suiviPrelevements(ops).map(x => [x.type, x.serie, x.mois || x.apres]);
   eq('suivi prélèvements', a, [['absence', 'PE SB', ['2026-04', '2026-07']], ['hausse', 'PE SB', 47.5], ['hausse', 'HISCOX', 33]]);
 }
+eq('nature des impôts', ['PRLV SEPA DGFIP IMPOT TVA 3310CA3 112025', 'PRLV SEPA DGFIP IMPOT ISAC 2026', 'PRLV SEPA DGFIP IMPOT CFE', 'PRLV SEPA DGFIP', 'Acompte IS septembre'].map(L.nomTaxe), ['TVA', 'IS', 'CFE', null, 'IS']);
+eq('acompte IS rangé en IS', L.categoriser('PRLV SEPA DGFIP IMPOT ISAC 2026', -800, {}), 'is');
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);

@@ -41,6 +41,7 @@
     reclasserIndus();
     nommerAnciens();
     corrigerNomsParMontant();
+    rangerImpots();
     const nn = nommerAssurances();
     if (nn) enregistrer();
   }
@@ -117,6 +118,10 @@
   }
   // ------------------------------------------------------------------ noms (origine des prélèvements)
   const CATS_ASSUR = L.GROUPES_DEP.find(g => g.id === 'assurances').cats;
+  /** Catégories découpées en sous-classes (le nom de la ligne) et sous-classes toujours proposées. */
+  const SOUS_CLASSES = { assur: [], taxes: ['TVA', 'CFE', 'IS'] };
+  const CATS_NOMMEES = CATS_ASSUR.concat(['taxes', 'is']);
+  const IMPOTS_FLOUS = / (DGFIP|FINANCES PUBLIQUES|TRESOR PUBLIC|IMPOTS GOUV|IMPOT|IMPOTS|SIE) /;
   /** Nom affiché d'une opération : le nom choisi (origine) ou, à défaut, le libellé du relevé. */
   function nomOp(o) { return o.nom || o.label; }
   /** v16 : les libellés d'assurances déjà renommés à la main deviennent le nom de l'opération. */
@@ -152,9 +157,10 @@
   function nommerAssurances() {
     // libellé déjà remplacé à la main par un nom (quelle que soit la version) : c'est le nom, jamais écrasé
     D.ops.forEach(o => {
-      if (o.nom || o.src === 'manuel' || o.src === 'facture' || !CATS_ASSUR.includes(o.cat)) return;
+      if (o.nom || o.src === 'manuel' || o.src === 'facture' || !CATS_NOMMEES.includes(o.cat)) return;
       if (!L.libelleBanque(o.label)) { o.nom = o.label; o.nomAncien = true; }
     });
+    D.ops.forEach(o => { if (o.cat === 'taxes' && o.amount < 0 && L.nomTaxe(o.nom || o.label) === 'IS') { o.cat = 'is'; o.manuel = true; } });
     const references = D.ops.filter(o => o.cat === 'assur' && o.nom && !o.nomAuto).sort((a, b) => a.date < b.date ? 1 : -1);
     let n = 0;
     D.ops.forEach(o => {
@@ -165,6 +171,10 @@
         nom = D.noms[cleNomMt(o, a)] || D.noms[cleNomMt(o, '')] || null;
         if (!nom) { const r = references.find(x => memePrelevement(x, o)); if (r) nom = r.nom; }
         if (!nom) nom = L.nomOrigine(o.label);
+      } else if ((o.cat === 'taxes' || o.cat === 'is') && o.amount < 0) {
+        const k = L.cle(o.label);
+        nom = (k && D.noms[k + '|' + Math.abs(o.amount).toFixed(2)]) || L.nomTaxe(o.label) || (o.cat === 'is' ? 'IS' : null);
+        if (!nom) nom = IMPOTS_FLOUS.test(' ' + L.sansAccents(o.label).toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ') ? 'Impôt à préciser (DGFIP)' : L.nomOrigine(o.label);
       } else {
         const k = L.cle(o.label);
         nom = (k && D.noms[k + '|' + Math.abs(o.amount).toFixed(2)]) || null;
@@ -195,6 +205,24 @@
     const n = nommerAssurances();
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' prélèvement' + (n > 1 ? 's' : '') + " d'assurance renommé" + (n > 1 ? 's' : '') + ' d\'après le montant', 4500), 1500);
+  }
+  /** v18 : lignes d'impôts nommées (TVA, IS, CFE…) ; l'IS rangé dans sa catégorie. */
+  function rangerImpots() {
+    if ((D.version || 1) >= 18) return;
+    const avant = D.ops.filter(o => o.cat === 'is').length;
+    nommerAssurances();
+    // noms donnés à la main (« TVA juillet », « Acompte IS septembre ») : la sous-classe devient TVA / IS…, le détail va dans la note
+    D.ops.forEach(o => {
+      if ((o.cat !== 'taxes' && o.cat !== 'is') || !o.nom || o.nomAuto) return;
+      const t = L.nomTaxe(o.nom);
+      if (!t || t === o.nom) return;
+      if (!(o.note || '').includes(o.nom)) o.note = (o.note ? o.note + ' · ' : '') + o.nom;
+      o.nom = t;
+    });
+    const n = D.ops.filter(o => o.cat === 'is').length - avant;
+    D.version = 18;
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' ligne' + (n > 1 ? 's' : '') + " d'IS rangée" + (n > 1 ? 's' : '') + ' dans « Impôt sur les sociétés »', 4500), 2000);
   }
   function repartirAssurances() {
     if ((D.version || 1) >= 14) return;
@@ -307,13 +335,15 @@
       const liste = L.CATS.filter(c => c.type === t && c.id !== 'aclasser');
       cachees += liste.filter(c => !garder(c)).length;
       const opts = liste.filter(garder).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`
-        + (c.id === 'assur' ? nomsAssur().map(n => `<option value="assur::${esc(n)}" ${sel === 'assur::' + n ? 'selected' : ''}>&nbsp;&nbsp;&nbsp;&nbsp;↳ ${esc(n)}</option>`).join('') : '')).join('');
+        + (SOUS_CLASSES[c.id] ? nomsDe(c.id).map(n => `<option value="${c.id}::${esc(n)}" ${sel === c.id + '::' + n ? 'selected' : ''}>&nbsp;&nbsp;&nbsp;&nbsp;↳ ${esc(n === 'IS' && c.id === 'taxes' ? 'IS (impôt sur les sociétés)' : n)}</option>`).join('') : '')).join('');
       return opts ? `<optgroup label="${g}">${opts}</optgroup>` : '';
     }).join('');
     return html + (cachees ? `<option value="__toutes">📂 Afficher les autres catégories (${cachees})…</option>` : '');
   }
   /** Sous-classes de « Autres assurances » : les noms d'assureurs déjà donnés. */
-  function nomsAssur() { return [...new Set(D.ops.filter(o => o.cat === 'assur').map(nomOp))].sort((a, b) => a.localeCompare(b, 'fr')); }
+  function nomsAssur() { return nomsDe('assur'); }
+  function nomsDe(c) { return [...new Set(D.ops.filter(o => o.cat === c).map(nomOp).concat(SOUS_CLASSES[c] || []))].sort((a, b) => a.localeCompare(b, 'fr')); }
+  const avecSousClasse = (c, nom) => SOUS_CLASSES[c] && nom ? c + '::' + nom : c;
   const baseCat = v => String(v || '').split('::')[0];
   const nomDeCat = v => String(v || '').includes('::') ? String(v).split('::').slice(1).join('::') : '';
   /** Choisit une catégorie dans la liste, en dépliant la liste si elle n'y est pas. */
@@ -407,9 +437,8 @@
       const groupes = L.parGroupes(parPoste);
       // sous-classes de « Autres assurances » : une ligne par assureur
       const parNom = {};
-      ops.forEach(o => { if (o.cat === 'assur' && L.typeOp(o) === 'dep') { const k = nomOp(o); parNom[k] = (parNom[k] || 0) - o.amount; } });
-      const sousAssur = Object.entries(parNom).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-      const lignesNoms = (c, v) => c !== 'assur' || !sousAssur.length ? '' : `<div class="sous-noms">${sousAssur.map(([n, x]) => `<button class="nom-ligne" data-cat="assur" data-nom="${esc(n)}"><div class="h"><span>${esc(n)}</span><b>${eur0(x)}</b></div><div class="jauge fine"><div style="width:${Math.max(2, x / v * 100)}%"></div></div></button>`).join('')}</div>`;
+      ops.forEach(o => { if (SOUS_CLASSES[o.cat] && L.typeOp(o) === 'dep') { const p = parNom[o.cat] = parNom[o.cat] || {}; const k = nomOp(o); p[k] = (p[k] || 0) - o.amount; } });
+      const lignesNoms = (c, v) => { const sous = Object.entries(parNom[c] || {}).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]); return !sous.length ? '' : `<div class="sous-noms">${sous.map(([n, x]) => `<button class="nom-ligne" data-cat="${c}" data-nom="${esc(n)}"><div class="h"><span>${esc(n)}</span><b>${eur0(x)}</b></div><div class="jauge fine"><div style="width:${Math.max(2, x / v * 100)}%"></div></div></button>`).join('')}</div>`; };
       h += `<div class="carte"><h2>Où part l'argent</h2><p class="tres-petit" style="margin-top:-4px">Touchez un poste pour voir le détail.</p>${groupes.map(g => `<details class="groupe">
         <summary><div class="h"><span>${g.ico} <b>${esc(g.label)}</b></span><b>${eur0(g.total)}</b></div>
           <div class="jauge"><div style="width:${Math.max(2, g.total / t.dep * 100)}%"></div></div>
@@ -517,7 +546,7 @@
     let h = `<input class="recherche" id="q" type="search" placeholder="🔍 Rechercher (libellé, montant…)" value="${esc(filtreOps.q)}">
       <div class="puces">${filtreOps.nom && !filtreOps.cat ? `<button class="puce actif" data-nom="">✕ ${esc(filtreOps.nom)}</button>` : ''}${puces.map(([k, l]) => `<button class="puce ${f === k ? 'actif' : ''}" data-f="${k}">${l}</button>`).join('')}
       ${filtreOps.cle ? `<button class="puce actif" data-f="__cle">✕ ${esc(filtreOps.cle)}</button>` : ''}</div>
-      <div class="rangee" style="margin:6px 0"><select id="oCat" class="recherche" style="flex:1;padding:8px 10px"><option value="">Toutes les catégories</option>${optionsCategories(filtreOps.cat === 'assur' && filtreOps.nom ? 'assur::' + filtreOps.nom : (filtreOps.cat || ''))}</select>
+      <div class="rangee" style="margin:6px 0"><select id="oCat" class="recherche" style="flex:1;padding:8px 10px"><option value="">Toutes les catégories</option>${optionsCategories(avecSousClasse(filtreOps.cat || '', filtreOps.nom))}</select>
       <button class="btn clair mini" id="oReleve">🏦 Relevé</button></div>
       ${sousClasses.length ? `<div class="puces" style="padding-top:2px"><button class="puce ${filtreOps.nom ? '' : 'actif'}" data-nom="">Tous</button>${sousClasses.map(([n, v]) => `<button class="puce ${filtreOps.nom === n ? 'actif' : ''}" data-nom="${esc(n)}">${esc(n)} · ${eur0(Math.abs(v))}</button>`).join('')}</div>` : ''}
       ${filtreOps.cat ? `<div class="petit" style="margin:4px">Total : <b>${eur(liste.reduce((s, o) => s + o.amount, 0))}</b> (${liste.length} opérations)</div>` : ''}`;
@@ -574,7 +603,7 @@
       ${o.src === 'releve' ? `<label class="champ">Nom (origine)<input id="fNom" value="${esc(o.nom || '')}" placeholder="${esc(L.nomOrigine(o.label) || 'Ex. : AXA – local du cabinet')}"></label>
         ${o.nomAncien ? '' : `<p class="tres-petit" style="margin:-4px 0 10px">Libellé du relevé : ${esc(o.label)}</p>`}<div id="nomSim"></div>` :
       `<label class="champ">Libellé<input id="fLib" value="${esc(o.label)}" placeholder="Ex. : Pharmacie du centre – gants"></label>`}
-      <label class="champ">Catégorie<select id="fCat">${optionsCategories(o.cat === 'assur' && o.nom ? 'assur::' + o.nom : o.cat)}</select></label>
+      <label class="champ">Catégorie<select id="fCat">${optionsCategories(avecSousClasse(o.cat, o.nom))}</select></label>
       <div id="similaires"></div>
       <label class="champ">Note<textarea id="fNote" rows="2" placeholder="Facultatif">${esc(o.note || '')}</textarea></label>
       <h3>Justificatifs</h3>
@@ -1552,7 +1581,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); reclasserPoste(); repartirAssurances(); reclasserIndus(); D.noms = D.noms || {}; nommerAnciens(); corrigerNomsParMontant(); nommerAssurances(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); reclasserPoste(); repartirAssurances(); reclasserIndus(); D.noms = D.noms || {}; nommerAnciens(); corrigerNomsParMontant(); rangerImpots(); nommerAssurances(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));

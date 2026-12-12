@@ -43,7 +43,7 @@
     { id: 'formation', label: 'Formation & congrès', type: 'dep', ico: '🎓' },
     { id: 'postures', label: 'Gestes & postures, renforcement musculaire', type: 'dep', ico: '🧘' },
     { id: 'repas', label: 'Repas & réceptions', type: 'dep', ico: '🍽️' },
-    { id: 'taxes', label: 'Impôts & taxes (CFE…)', type: 'dep', ico: '🧾' },
+    { id: 'taxes', label: 'Impôts & taxes (TVA, CFE…)', type: 'dep', ico: '🧾' },
     { id: 'pro', label: 'Cotisations professionnelles (Ordre…)', type: 'dep', ico: '⚕️' },
     { id: 'entretien', label: 'Entretien & ménage', type: 'dep', ico: '🧹' },
     { id: 'ancv', label: 'Chèques-vacances (ANCV)', type: 'dep', ico: '🏖️' },
@@ -54,7 +54,7 @@
     { id: 'indus', label: "Remboursements d'indus (CPAM)", type: 'dep', ico: '💸' },
     { id: 'divers_dep', label: 'Autres dépenses', type: 'dep', ico: '•' },
     { id: 'emprunt', label: "Remboursement d'emprunt", type: 'dep', ico: '🏛️' },
-    { id: 'is', label: 'Impôt sur les sociétés', type: 'dep', ico: '🏛️' },
+    { id: 'is', label: 'Impôt sur les sociétés (IS)', type: 'dep', ico: '🏛️' },
     { id: 'dividendes', label: 'Dividendes versés', type: 'dep', ico: '💶' },
     { id: 'virement', label: 'Virements entre comptes (trésorerie)', type: 'neutre', ico: '↔️' },
   ];
@@ -104,7 +104,7 @@
 
   const REGLES = [
     ['dividendes', ['DIVIDENDE']],
-    ['is', ['IMPOT SUR LES SOC', 'IMPOT SOCIETE', 'ACOMPTE IS', 'SOLDE IS', 'ACPT IS']],
+    ['is', ['IMPOT SUR LES SOC', 'IMPOT SOCIETE', 'ACOMPTE IS', 'SOLDE IS', 'ACPT IS', 'ISAC', 'ISSO', 'IMPOT IS', 'ACOMPTE D IS', 'IS ACOMPTE', 'IS SOLDE']],
     ['remu', ['REMUNERATION GERANT', 'REMUNERATION DU GERANT', 'REMUNERATION GERANCE', 'VIR GERANT']],
     ['cotis', ['URSSAF', 'CARMF', 'CIPAV', 'CARPIMKO', 'CAISSE AUTONOME DE RETRAITE', 'SSI ', 'SECURITE SOCIALE DES INDEP']],
     ['rcp', ['RCP', 'RC PRO', 'RC PROFESSIONNELLE', 'RESPONSABILITE CIVILE', 'RESPONSABILITE CIVILE PROFESSIONNELLE']],
@@ -116,7 +116,7 @@
     ['pro', ['ORDRE DES MEDECINS', 'CNOM', 'CDOM', 'CONSEIL DEPARTEMENTAL DE L ORDRE', 'MG FRANCE', 'CSMF', 'SYNDICAT']],
     ['emprunt', ['ECHEANCE PRET', 'ECH PRET', 'ECH.PRET', 'ECHEANCE CREDIT', 'REMBOURSEMENT PRET', 'REMB PRET', 'ECHEANCE EMPRUNT']],
     ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'VIR CPTE A CPTE', 'VIREMENT DE COMPTE A COMPTE', 'COMPTE A COMPTE', 'LIVRET', 'COMPTE A TERME', 'EPARGNE', 'PLACEMENT']],
-    ['taxes', ['DGFIP', 'CFE', 'COTISATION FONCIERE', 'TAXE FONCIERE', 'IMPOTS.GOUV', 'TRESOR PUBLIC', 'FINANCES PUBLIQUES']],
+    ['taxes', ['DGFIP', 'CFE', 'TVA', 'CVAE', 'TAXE SUR LES SALAIRES', 'TAXE SALAIRES', 'COTISATION FONCIERE', 'TAXE FONCIERE', 'IMPOTS.GOUV', 'TRESOR PUBLIC', 'FINANCES PUBLIQUES']],
     ['loyer', ['LOYER', 'SCI ', 'FONCIA', 'NEXITY', 'CHARGES LOCATIVES', 'SYNDIC', 'CITYA', 'ORPI']],
     ['energie', ['EDF', 'ENGIE', 'VEOLIA', 'SUEZ', 'EKWATEUR', 'EAU DE PARIS', 'ENI GAS', 'TOTALENERGIES ELEC', 'TOTAL ENERGIES ELEC', 'GRDF', 'ENEDIS']],
     ['telecom', ['ORANGE', 'SFR', 'FREE MOBILE', 'FREE TELECOM', 'FREE PRO', 'FREEBOX', 'BOUYGUES', 'SOSH', 'RED BY SFR', 'B&YOU']],
@@ -1287,6 +1287,20 @@
     return alertes.sort((a, b) => ordre[a.type] - ordre[b.type] || b.montant - a.montant);
   }
 
+  // ------------------------------------------------------------------ impôts : sous-classes
+  /** Nature d'un impôt d'après le libellé (DGFIP : « IMPOT TVA », « IMPOT ISAC », « IMPOT CFE »…), null si inconnue. */
+  function nomTaxe(libelle) {
+    const m = mots(libelle);
+    if (/ (IMPOT SUR LES SOC|IMPOT SOCIETE|ACOMPTE IS|SOLDE IS|ACPT IS|ISAC|ISSO|IMPOT IS|ACOMPTE D IS|IS ACOMPTE|IS SOLDE|2571|2572) /.test(m) || m.trim() === 'IS') return 'IS';
+    if (/ (TVA|T V A|CA3|CA12|3310|3517) /.test(m)) return 'TVA';
+    if (/ (CFE|C F E|COTISATION FONCIERE) /.test(m)) return 'CFE';
+    if (/ (CVAE) /.test(m)) return 'CVAE';
+    if (/ (TAXE SUR LES SALAIRES|TAXE SALAIRES|2502) /.test(m) || / IMPOT TS /.test(m)) return 'Taxe sur les salaires';
+    if (/ TAXE FONCIERE /.test(m)) return 'Taxe foncière';
+    if (/ (TAXE D APPRENTISSAGE|CFP|CONTRIBUTION FORMATION) /.test(m)) return 'Taxe formation / apprentissage';
+    return null;
+  }
+
   // ------------------------------------------------------------------ nom de l'origine (assureur…)
   /** Assureurs connus : mots cherchés entiers dans le libellé du relevé → nom affiché. */
   const ASSUREURS = [
@@ -1373,7 +1387,7 @@
   }
 
   const API = {
-    GROUPES_DEP, parGroupes, suiviPrelevements, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
+    GROUPES_DEP, parGroupes, suiviPrelevements, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
