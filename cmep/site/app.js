@@ -134,6 +134,11 @@
    * Les noms tapés à la main ne sont jamais changés.
    */
   function nommerAssurances() {
+    // libellé déjà remplacé à la main par un nom (quelle que soit la version) : c'est le nom, jamais écrasé
+    D.ops.forEach(o => {
+      if (o.nom || o.src === 'manuel' || o.src === 'facture' || !CATS_ASSUR.includes(o.cat)) return;
+      if (!L.libelleBanque(o.label)) { o.nom = o.label; o.nomAncien = true; }
+    });
     const anciens = D.ops.filter(o => o.nomAncien && o.nom && o.cat === 'assur');
     let n = 0;
     D.ops.forEach(o => {
@@ -261,11 +266,16 @@
     const html = groupes.map(([g, t]) => {
       const liste = L.CATS.filter(c => c.type === t && c.id !== 'aclasser');
       cachees += liste.filter(c => !garder(c)).length;
-      const opts = liste.filter(garder).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`).join('');
+      const opts = liste.filter(garder).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.ico} ${esc(c.label)}</option>`
+        + (c.id === 'assur' ? nomsAssur().map(n => `<option value="assur::${esc(n)}" ${sel === 'assur::' + n ? 'selected' : ''}>&nbsp;&nbsp;&nbsp;&nbsp;↳ ${esc(n)}</option>`).join('') : '')).join('');
       return opts ? `<optgroup label="${g}">${opts}</optgroup>` : '';
     }).join('');
     return html + (cachees ? `<option value="__toutes">📂 Afficher les autres catégories (${cachees})…</option>` : '');
   }
+  /** Sous-classes de « Autres assurances » : les noms d'assureurs déjà donnés. */
+  function nomsAssur() { return [...new Set(D.ops.filter(o => o.cat === 'assur').map(nomOp))].sort((a, b) => a.localeCompare(b, 'fr')); }
+  const baseCat = v => String(v || '').split('::')[0];
+  const nomDeCat = v => String(v || '').includes('::') ? String(v).split('::').slice(1).join('::') : '';
   /** Choisit une catégorie dans la liste, en dépliant la liste si elle n'y est pas. */
   function choisirCat(select, id) {
     if (![...select.options].some(op => op.value === id)) select.innerHTML = optionsCategories(id, true);
@@ -426,7 +436,7 @@
     let h = `<input class="recherche" id="q" type="search" placeholder="🔍 Rechercher (libellé, montant…)" value="${esc(filtreOps.q)}">
       <div class="puces">${puces.map(([k, l]) => `<button class="puce ${f === k ? 'actif' : ''}" data-f="${k}">${l}</button>`).join('')}
       ${filtreOps.cle ? `<button class="puce actif" data-f="__cle">✕ ${esc(filtreOps.cle)}</button>` : ''}</div>
-      <div class="rangee" style="margin:6px 0"><select id="oCat" class="recherche" style="flex:1;padding:8px 10px"><option value="">Toutes les catégories</option>${optionsCategories(filtreOps.cat || '')}</select>
+      <div class="rangee" style="margin:6px 0"><select id="oCat" class="recherche" style="flex:1;padding:8px 10px"><option value="">Toutes les catégories</option>${optionsCategories(filtreOps.cat === 'assur' && filtreOps.nom ? 'assur::' + filtreOps.nom : (filtreOps.cat || ''))}</select>
       <button class="btn clair mini" id="oReleve">🏦 Relevé</button></div>
       ${sousClasses.length ? `<div class="puces" style="padding-top:2px"><button class="puce ${filtreOps.nom ? '' : 'actif'}" data-nom="">Tous</button>${sousClasses.map(([n, v]) => `<button class="puce ${filtreOps.nom === n ? 'actif' : ''}" data-nom="${esc(n)}">${esc(n)} · ${eur0(Math.abs(v))}</button>`).join('')}</div>` : ''}
       ${filtreOps.cat ? `<div class="petit" style="margin:4px">Total : <b>${eur(liste.reduce((s, o) => s + o.amount, 0))}</b> (${liste.length} opérations)</div>` : ''}`;
@@ -453,7 +463,7 @@
     m.querySelectorAll('[data-op]').forEach(bt => bt.onclick = () => feuilleOp(bt.dataset.op));
     m.querySelectorAll('[data-nom]').forEach(bt => bt.onclick = () => { filtreOps.nom = bt.dataset.nom; limite = 150; vOperations(m); });
     $('#oReleve').onclick = importerReleve;
-    $('#oCat').onchange = e => { if (deplier(e.target, filtreOps.cat || '', true)) return; filtreOps.cat = e.target.value; filtreOps.nom = ''; limite = 150; vOperations(m); };
+    $('#oCat').onchange = e => { if (deplier(e.target, filtreOps.cat || '', true)) return; filtreOps.cat = baseCat(e.target.value); filtreOps.nom = nomDeCat(e.target.value); limite = 150; vOperations(m); };
     $('#ajout').onclick = () => feuilleOp(null);
     const p = $('#plus'); if (p) p.onclick = () => { limite += 300; vOperations(m); };
   }
@@ -483,7 +493,7 @@
       ${o.src === 'releve' ? `<label class="champ">Nom (origine)<input id="fNom" value="${esc(o.nom || '')}" placeholder="${esc(L.nomOrigine(o.label) || 'Ex. : AXA – local du cabinet')}"></label>
         ${o.nomAncien ? '' : `<p class="tres-petit" style="margin:-4px 0 10px">Libellé du relevé : ${esc(o.label)}</p>`}<div id="nomSim"></div>` :
       `<label class="champ">Libellé<input id="fLib" value="${esc(o.label)}" placeholder="Ex. : Pharmacie du centre – gants"></label>`}
-      <label class="champ">Catégorie<select id="fCat">${optionsCategories(o.cat)}</select></label>
+      <label class="champ">Catégorie<select id="fCat">${optionsCategories(o.cat === 'assur' && o.nom ? 'assur::' + o.nom : o.cat)}</select></label>
       <div id="similaires"></div>
       <label class="champ">Note<textarea id="fNote" rows="2" placeholder="Facultatif">${esc(o.note || '')}</textarea></label>
       <h3>Justificatifs</h3>
@@ -496,7 +506,7 @@
       f.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
         sens = b.dataset.s; f.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('actif', x === b));
         // la catégorie suit le sens (dépense / recette)
-        const sel = f.querySelector('#fCat'), c = L.CAT[sel.value];
+        const sel = f.querySelector('#fCat'), c = L.CAT[baseCat(sel.value)];
         if (c && c.type !== 'auto' && c.type !== sens) choisirCat(sel, L.categoriser(libActuel(), sens === 'rec' ? 1 : -1, D.regles));
       });
       const champLib = f.querySelector('#fLib'), champNom = f.querySelector('#fNom');
@@ -513,7 +523,7 @@
       };
       if (champNom) champNom.oninput = majNom;
       const majSim = () => {
-        const c = f.querySelector('#fCat').value;
+        const c = baseCat(f.querySelector('#fCat').value);
         const k = L.cle(libActuel());
         const n = k ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k && x.cat !== c).length : 0;
         const mt = Math.abs(L.montant(f.querySelector('#fMt').value) || o.amount || 0);
@@ -522,8 +532,14 @@
         f.querySelector('#similaires').innerHTML = (c !== catAvant && k) ? `<label class="case"><input type="checkbox" id="fApprendre" checked><span>Se souvenir : classer « ${esc(k)} » dans cette catégorie${n ? (n > 1 ? ` (et corriger les ${n} autres opérations semblables)` : ` (et corriger l'autre opération semblable)`) : ''}</span></label>
           ${autresMontants ? `<label class="case"><input type="checkbox" id="fMontant"><span>Seulement pour les montants de ${eur(mt)}${nm ? ` (${nm} autre${nm > 1 ? 's' : ''})` : ''} — utile quand un même assureur a plusieurs contrats</span></label>` : ''}` : '';
       };
-      let catChoisie = o.cat;
-      f.querySelector('#fCat').onchange = e => { if (deplier(e.target, catChoisie)) return; catChoisie = e.target.value; majSim(); };
+      let catChoisie = f.querySelector('#fCat').value;
+      f.querySelector('#fCat').onchange = e => {
+        if (deplier(e.target, catChoisie)) return;
+        catChoisie = e.target.value;
+        const n = nomDeCat(catChoisie);
+        if (n && champNom) { champNom.value = n; majNom(); }
+        majSim();
+      };
       if (champLib) champLib.oninput = () => {
         if (nouveau) choisirCat(f.querySelector('#fCat'), L.categoriser(champLib.value, sens === 'rec' ? 1 : -1, D.regles));
       };
@@ -536,7 +552,8 @@
           if (v !== nomAvant) { if (v) { o.nom = v; delete o.nomAuto; } else { delete o.nom; delete o.nomAuto; } }
         }
         o.amount = isNaN(v) ? 0 : (sens === 'rec' ? v : -v);
-        const vc = f.querySelector('#fCat').value;
+        const vc = baseCat(f.querySelector('#fCat').value), vn = nomDeCat(f.querySelector('#fCat').value);
+        if (vn && !champNom) { o.nom = vn; delete o.nomAuto; }
         if (vc && vc !== '__toutes') o.cat = vc;
         o.note = f.querySelector('#fNote').value.trim();
       };
