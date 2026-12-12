@@ -418,6 +418,11 @@
     const al = [];
     if (an.aClasser) al.push(`<button class="alerte" data-go="aclasser"><span class="ico">❔</span><span><b>${an.aClasser} opération${an.aClasser > 1 ? 's' : ''} à classer</b><br><span class="petit">Choisissez une catégorie : l'appli s'en souviendra.</span></span></button>`);
     if (an.sansPiece.length) al.push(`<button class="alerte" data-go="sanspiece"><span class="ico">📎</span><span><b>${an.sansPiece.length} dépense${an.sansPiece.length > 1 ? 's' : ''} sans justificatif</b> (${eur0(an.montantSansPiece)})<br><span class="petit">Une dépense sans facture peut être refusée en cas de contrôle.</span></span></button>`);
+    const manq = couverture().filter(x => x.manquants.length);
+    if (manq.length) {
+      const nM = manq.reduce((x, c) => x + c.manquants.length, 0);
+      al.push(`<button class="alerte" id="aReleves"><span class="ico">🏦</span><span><b>${nM} relevé${nM > 1 ? 's' : ''} manquant${nM > 1 ? 's' : ''}</b><br><span class="petit">${manq.map(c => esc(nomCompte(c.compte)) + ' : ' + c.manquants.slice(0, 4).map(nomMois).join(', ') + (c.manquants.length > 4 ? '…' : '')).join(' · ')}</span></span></button>`);
+    }
     const suivi = alertesPrelevements();
     if (suivi.length) {
       const nA = suivi.filter(x => x.type === 'absence').length, nH = suivi.length - nA;
@@ -475,6 +480,7 @@
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
     m.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => aller('operations', { f: 'toutes', q: '', cle: '', cat: b.dataset.cat, nom: b.dataset.nom || '' }));
     const bs = $('#aSuivi'); if (bs) bs.onclick = feuilleSuivi;
+    const brl = $('#aReleves'); if (brl) brl.onclick = feuilleReleves;
     m.querySelectorAll('[data-go2]').forEach(b => b.onclick = () => aller(b.dataset.go2));
     m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const g = b.dataset.go;
@@ -541,6 +547,28 @@
     }
     const ecart = x.apres - x.avant;
     return `<b>${x.type === 'hausse' ? '📈' : '🔄'} ${nom}</b> <b class="${x.type === 'hausse' ? 'rouge' : ''}">${x.pct > 0 ? '+' : ''}${x.pct} %</b><br><span class="petit">${eur(x.avant)} → ${eur(x.apres)} par mois depuis le ${dfr(x.depuis)}${x.type === 'hausse' ? `, soit environ ${eur0(ecart * 12)} de plus par an` : ''}.${x.libelle && x.libelle !== x.serie ? ` Le nouveau montant est nommé « ${esc(x.libelle)} » : c'est sans doute le même contrat, renommez-le « ${nom} ».` : ''}</span>`;
+  }
+  // ------------------------------------------------------------------ relevés manquants
+  function couverture() { D.relevesOk = D.relevesOk || {}; return L.couvertureReleves(D.ops, D.releves, auj(), D.relevesOk); }
+  const nomCompte = c => c ? 'Compte …' + c.replace(/\D/g, '').slice(-5) : 'Compte (numéro non lu)';
+  function feuilleReleves() {
+    const cv = couverture();
+    const blocs = cv.map(x => {
+      const debut = x.premier;
+      const tous = [];
+      for (let ym = debut; ym <= (x.manquants.length ? [x.dernier, ...x.manquants].sort().pop() : x.dernier); ym = moisSuivant(ym + '-01')) tous.push(ym);
+      return `<div class="carte" style="margin:8px 0"><b>🏦 ${esc(nomCompte(x.compte))}</b>
+        <p class="petit">Relevés de ${nomMois(x.premier)} à ${nomMois(x.dernier)} · ${x.manquants.length ? `<b class="rouge">${x.manquants.length} manquant${x.manquants.length > 1 ? 's' : ''}</b>` : '<b>aucun manquant</b>'}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${tous.map(ym => `<span class="puce" style="padding:3px 8px;font-size:12px;${x.manquants.includes(ym) ? 'border-color:#c0392b;color:#c0392b' : ''}">${x.manquants.includes(ym) ? '✗' : '✓'} ${['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][+ym.slice(5, 7) - 1]} ${ym.slice(2, 4)}</span>`).join('')}</div>
+        ${x.manquants.length ? `<p class="tres-petit" style="margin-top:8px">Un mois sans aucune opération sur ce compte peut apparaître manquant : touchez-le s'il n'y a pas eu de relevé.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${x.manquants.map(ym => `<button class="btn clair mini" data-ok="${esc(x.compte)}|${ym}">Pas de relevé en ${nomMois(ym)}</button>`).join('')}</div>` : ''}</div>`;
+    }).join('');
+    ouvrir(entete('Relevés importés') + `<p class="tres-petit">Mois par mois, les relevés de chaque compte déjà dans l'appli. Le relevé d'un mois est attendu au début du mois suivant.</p>` +
+      (cv.length ? blocs : '<p>Aucun relevé importé pour l\'instant.</p>') +
+      `<button class="btn plein" id="rImp">Importer des relevés</button>`, f => {
+      f.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { D.relevesOk[b.dataset.ok] = true; enregistrer(); dessiner(); feuilleReleves(); });
+      f.querySelector('#rImp').onclick = () => { fermer(); importerReleve(); };
+    });
   }
   function feuilleSuivi() {
     const liste = alertesPrelevements();
@@ -1409,6 +1437,7 @@
     $('#lecture').hidden = true;
     let lues = [];
     const ratés = [];
+    const periodesLues = [];
     (liste || []).forEach(f => {
       let ops = [];
       try {
@@ -1417,6 +1446,7 @@
         else if (f.texte) ops = L.lireReleve(f.nom, f.texte);
         const compte = L.compteDe(texte);
         if (compte) ops.forEach(o => { o.compte = compte; });
+        if (ops.length) { const ds = ops.map(o => o.date).sort(); periodesLues.push({ compte: compte || '', debut: ds[0], fin: ds[ds.length - 1] }); }
       } catch (e) { ops = []; }
       if (ops.length) lues = lues.concat(ops);
       else ratés.push(f);
@@ -1442,6 +1472,8 @@
       if (o.cat !== 'divers_dep' && o.cat !== 'autre_rec') auto++;
       D.ops.push(o);
     });
+    D.releves = D.releves || [];
+    periodesLues.forEach(p => { if (!D.releves.some(x => x.compte === p.compte && x.debut === p.debut && x.fin === p.fin)) D.releves.push(p); });
     // virements entre deux comptes de la société (relevés de plusieurs comptes)
     const paires = L.virementsInternes(D.ops);
     paires.forEach(([x, y]) => { x.cat = 'virement'; y.cat = 'virement'; });

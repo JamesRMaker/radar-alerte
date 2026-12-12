@@ -164,6 +164,43 @@
     return montant > 0 ? 'autre_rec' : 'divers_dep';
   }
 
+  // ------------------------------------------------------------------ relevés manquants
+  /** Mois couverts par les relevés importés, compte par compte, et mois manquants.
+   *  Un mois est couvert s'il contient une opération lue sur un relevé de ce compte, ou s'il est dans la période
+   *  d'un relevé importé (periodes : [{compte, debut, fin}]). On attend les relevés jusqu'au mois dernier
+   *  (le relevé d'un mois arrive au début du mois suivant). ok : { 'compte|AAAA-MM': true } = mois validés sans relevé. */
+  function couvertureReleves(ops, periodes, aujourdhui, ok) {
+    const auj = aujourdhui || new Date().toISOString().slice(0, 10);
+    const moisDe = d => d.slice(0, 7);
+    const suiv = ym => { const [a, m] = ym.split('-').map(Number); return m === 12 ? (a + 1) + '-01' : a + '-' + String(m + 1).padStart(2, '0'); };
+    const [aa, mm] = auj.split('-').map(Number);
+    const dernierAttendu = mm === 1 ? (aa - 1) + '-12' : aa + '-' + String(mm - 1).padStart(2, '0');
+    const limite = (aa - 2) + '-' + String(mm).padStart(2, '0');   // pas plus de 2 ans en arrière
+    const parCompte = {};
+    const ajouter = (c, ym) => { (parCompte[c] = parCompte[c] || new Set()).add(ym); };
+    (ops || []).forEach(o => { if (o.src === 'releve' && o.date) ajouter(o.compte || '', moisDe(o.date)); });
+    (periodes || []).forEach(p => {
+      if (!p || !p.debut || !p.fin) return;
+      for (let ym = moisDe(p.debut); ym <= moisDe(p.fin); ym = suiv(ym)) ajouter(p.compte || '', ym);
+    });
+    const comptes = Object.keys(parCompte);
+    // sans numéro de compte lu : rangé avec le seul compte connu s'il n'y en a qu'un
+    if (parCompte[''] && comptes.length === 2) {
+      const autre = comptes.find(c => c);
+      parCompte[''].forEach(ym => parCompte[autre].add(ym));
+      delete parCompte[''];
+    }
+    return Object.keys(parCompte).sort().map(c => {
+      const presents = [...parCompte[c]].sort();
+      let premier = presents[0] < limite ? limite : presents[0];
+      const manquants = [];
+      for (let ym = premier; ym <= dernierAttendu; ym = suiv(ym)) {
+        if (!parCompte[c].has(ym) && !(ok && ok[c + '|' + ym])) manquants.push(ym);
+      }
+      return { compte: c, premier: presents[0], dernier: presents[presents.length - 1], presents, manquants };
+    });
+  }
+
   // ------------------------------------------------------------------ nombres et dates
   function montant(txt) {
     if (txt == null) return NaN;
@@ -1755,7 +1792,7 @@
     GROUPES_DEP, parGroupes, suiviPrelevements, lireAmesla, lignesCsv, dateTableau, modesPaiement, fusionnerVentes, chiffreAffaires,
     beneficiairesDefaut, praticienDe, praticiensSansBeneficiaire, redevances, loyersMachine, echeancier, rentabilite, impotSocietes, moisAjout, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, estRecapFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
-    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
