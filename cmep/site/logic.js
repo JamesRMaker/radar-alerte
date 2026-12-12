@@ -1198,6 +1198,95 @@
     });
   }
 
+  // ------------------------------------------------------------------ suivi des prélèvements mensuels
+  const moisPlus = (m, n) => { let y = +m.slice(0, 4), k = +m.slice(5, 7) - 1 + n; y += Math.floor(k / 12); k = ((k % 12) + 12) % 12; return y + '-' + String(k + 1).padStart(2, '0'); };
+  const ecartMois = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+  /**
+   * Vérifie chaque prélèvement mensuel (regroupé par nom, sinon par libellé, et par montant quand plusieurs
+   * contrats passent le même mois) : mois manquants, montant qui augmente.
+   * Un mois dont le relevé du compte n'est pas importé n'est pas compté comme manquant.
+   * Retourne [{ type: 'absence' | 'hausse' | 'change', serie, nom, cle, montant, mois, avant, apres, depuis }].
+   */
+  function suiviPrelevements(ops) {
+    const horsSuivi = ['virement', 'perso_dep', 'sas_reint', 'dividendes', 'is', 'repas', 'vehicule', 'divers_dep', 'aclasser'];
+    const banque = ops.filter(o => o.src !== 'manuel' && o.src !== 'facture');
+    if (!banque.length) return [];
+    // mois couverts par les relevés importés, compte par compte (jour le plus tardif vu dans le mois)
+    const couvert = { '': {} };
+    banque.forEach(o => {
+      const m = o.date.slice(0, 7), j = +o.date.slice(8, 10);
+      [o.compte || '', ''].forEach(c => { couvert[c] = couvert[c] || {}; couvert[c][m] = Math.max(couvert[c][m] || 0, j); });
+    });
+    const fin = banque.map(o => o.date).sort().pop(), moisFin = fin.slice(0, 7);
+    const debutFenetre = moisPlus(moisFin, -11);
+    const dep = banque.filter(o => o.amount < 0 && typeOp(o) === 'dep' && !horsSuivi.includes(o.cat) && o.date.slice(0, 7) >= moisPlus(moisFin, -23));
+    const nomSerie = o => o.nom || cle(o.label) || o.label;
+    const groupes = {};
+    dep.forEach(o => { const k = nomSerie(o); (groupes[k] = groupes[k] || []).push(o); });
+    const series = [];
+    Object.entries(groupes).forEach(([k, l]) => {
+      const parMois = {};
+      l.forEach(o => { const m = o.date.slice(0, 7); parMois[m] = (parMois[m] || 0) + 1; });
+      const nbM = Object.keys(parMois).length;
+      const multi = Object.values(parMois).filter(n => n > 1).length > nbM * 0.3;
+      if (!multi) { series.push({ serie: k, ops: l }); return; }
+      const parMt = {};
+      l.forEach(o => { const x = (-o.amount).toFixed(2); (parMt[x] = parMt[x] || []).push(o); });
+      Object.entries(parMt).forEach(([x, ll]) => series.push({ serie: k + ' (' + euros(+x) + ' €)', ops: ll }));
+    });
+    // séries mensuelles régulières
+    const regulieres = series.filter(({ ops: l }) => {
+      l.sort((a, b) => a.date < b.date ? -1 : 1);
+      const mois = [...new Set(l.map(o => o.date.slice(0, 7)))];
+      if (mois.length < 3) return false;
+      if (mediane(mois.slice(1).map((m, i) => ecartMois(mois[i], m))) !== 1) return false;   // pas mensuel
+      const montants = l.map(o => -o.amount), med = mediane(montants);
+      return mediane(montants.map(v => Math.abs(v - med) / Math.max(med, 1))) <= 0.25;      // montants assez stables
+    });
+    const debutSerie = new Map();
+    regulieres.forEach(({ ops: l }) => l.forEach(o => debutSerie.set(o, l[0].date.slice(0, 7))));
+    const alertes = [];
+    regulieres.forEach(({ serie, ops: l }) => {
+      const mois = [...new Set(l.map(o => o.date.slice(0, 7)))];
+      const dernier = l[l.length - 1];
+      const montants = l.map(o => -o.amount), med = mediane(montants);
+      const jour = mediane(l.map(o => +o.date.slice(8, 10)));
+      const comptes = {}; l.forEach(o => { comptes[o.compte || ''] = (comptes[o.compte || ''] || 0) + 1; });
+      const compte = Object.entries(comptes).sort((a, b) => b[1] - a[1])[0][0];
+      const cov = couvert[compte] || couvert[''];
+      const base = { serie, nom: dernier.nom || null, cle: cle(dernier.label) || dernier.label, montant: r2(med) };
+      // mois manquants (12 derniers mois, relevé importé, date habituelle passée)
+      const manquants = [], changes = [];
+      for (let m = mois[0]; m <= moisFin; m = moisPlus(m, 1)) {
+        if (m < debutFenetre || mois.includes(m)) continue;
+        if (!cov[m]) continue;                                // relevé de ce mois non importé
+        if (m === moisFin && cov[m] < Math.min(jour + 3, 28)) continue;   // pas encore passé
+        // un prélèvement du même organisme avec un autre montant ce mois-là : le montant a changé
+        const autre = dep.find(o => o.date.slice(0, 7) === m && !l.includes(o) && cle(o.label) === cle(dernier.label)
+          && Math.abs(-o.amount - med) / Math.max(med, 1) < 0.5 && !(o.nom && o.nom !== base.nom && !o.nomAuto)
+          && (!debutSerie.has(o) || debutSerie.get(o) > dernier.date.slice(0, 7)));   // pas un autre contrat déjà régulier
+        if (autre) changes.push(autre); else manquants.push(m);
+      }
+      // un prélèvement arrêté depuis plus de 6 mois : contrat résilié, on ne le signale plus
+      const arret = ecartMois(dernier.date.slice(0, 7), moisFin);
+      if (manquants.length && !(arret > 6 && manquants.every(m => m > dernier.date.slice(0, 7)))) {
+        alertes.push({ ...base, type: 'absence', mois: manquants, arrete: manquants.length >= 2 && manquants.every(m => m > dernier.date.slice(0, 7)) });
+      }
+      if (changes.length) {
+        const c = changes[changes.length - 1], v = -c.amount;
+        alertes.push({ ...base, type: v > med ? 'hausse' : 'change', avant: r2(med), apres: r2(v), depuis: changes[0].date, pct: Math.round((v / med - 1) * 100), libelle: c.nom || c.label });
+      }
+      // hausse dans la série : le dernier prélèvement dépasse les précédents
+      const avant = montants.slice(0, -1), ref = mediane(avant.slice(-6)), der = -dernier.amount;
+      if (avant.length >= 2 && der > ref * 1.02 && der - ref >= 1 && dernier.date.slice(0, 7) >= debutFenetre) {
+        let i = l.length - 1; while (i > 0 && -l[i - 1].amount > ref * 1.02) i--;
+        alertes.push({ ...base, type: 'hausse', avant: r2(ref), apres: r2(der), depuis: l[i].date, pct: Math.round((der / ref - 1) * 100) });
+      }
+    });
+    const ordre = { absence: 0, hausse: 1, change: 2 };
+    return alertes.sort((a, b) => ordre[a.type] - ordre[b.type] || b.montant - a.montant);
+  }
+
   // ------------------------------------------------------------------ nom de l'origine (assureur…)
   /** Assureurs connus : mots cherchés entiers dans le libellé du relevé → nom affiché. */
   const ASSUREURS = [
@@ -1284,7 +1373,7 @@
   }
 
   const API = {
-    GROUPES_DEP, parGroupes, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
+    GROUPES_DEP, parGroupes, suiviPrelevements, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,

@@ -370,7 +370,11 @@
     const al = [];
     if (an.aClasser) al.push(`<button class="alerte" data-go="aclasser"><span class="ico">❔</span><span><b>${an.aClasser} opération${an.aClasser > 1 ? 's' : ''} à classer</b><br><span class="petit">Choisissez une catégorie : l'appli s'en souviendra.</span></span></button>`);
     if (an.sansPiece.length) al.push(`<button class="alerte" data-go="sanspiece"><span class="ico">📎</span><span><b>${an.sansPiece.length} dépense${an.sansPiece.length > 1 ? 's' : ''} sans justificatif</b> (${eur0(an.montantSansPiece)})<br><span class="petit">Une dépense sans facture peut être refusée en cas de contrôle.</span></span></button>`);
-    if (an.hausses.length) al.push(`<button class="alerte bleue" data-go="optimiser"><span class="ico">📈</span><span><b>${an.hausses.length} hausse${an.hausses.length > 1 ? 's' : ''} de prix repérée${an.hausses.length > 1 ? 's' : ''}</b><br><span class="petit">Abonnements dont le prix a augmenté.</span></span></button>`);
+    const suivi = alertesPrelevements();
+    if (suivi.length) {
+      const nA = suivi.filter(x => x.type === 'absence').length, nH = suivi.length - nA;
+      al.push(`<button class="alerte" id="aSuivi"><span class="ico">🔁</span><span><b>${suivi.length} prélèvement${suivi.length > 1 ? 's' : ''} mensuel${suivi.length > 1 ? 's' : ''} à vérifier</b><br><span class="petit">${[nA ? nA + ' absent' + (nA > 1 ? 's' : '') : '', nH ? nH + ' en hausse ou modifié' + (nH > 1 ? 's' : '') : ''].filter(Boolean).join(', ')}.</span></span></button>`);
+    }
     const aRecuperer = -ops.filter(o => o.cat === 'sas_reint').reduce((x, o) => x + o.amount, 0);
     if (aRecuperer > 0) al.push(`<button class="alerte bleue" data-cat="sas_reint"><span class="ico">↩️</span><span><b>${eur0(aRecuperer)} à réintégrer sur la SAS Médicale Esthetic</b><br><span class="petit">Factures de la SAS réglées par erreur par la Selarl.</span></span></button>`);
     echeances().forEach(e => al.push(`<button class="alerte" data-doc="${e.d.id}"><span class="ico">${dossierDe(e.d) === 'contrat' ? '📝' : '⏰'}</span><span><b>${esc(titreDoc(e.d))}</b><br><span class="petit">${e.txt}</span></span></button>`));
@@ -417,6 +421,7 @@
     liaisonsActions();
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
     m.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => aller('operations', { f: 'toutes', q: '', cle: '', cat: b.dataset.cat, nom: b.dataset.nom || '' }));
+    const bs = $('#aSuivi'); if (bs) bs.onclick = feuilleSuivi;
     m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const g = b.dataset.go;
       if (g === 'optimiser') aller('optimiser');
@@ -446,6 +451,42 @@
     return h;
   }
 
+  // ------------------------------------------------------------------ suivi des prélèvements mensuels
+  const moisFr = m => NOMS_MOIS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+  const cleAlerte = x => [x.type, x.serie, x.type === 'absence' ? x.mois.join(',') : x.apres].join('|');
+  /** Prélèvements mensuels absents ou en hausse (sans ceux marqués « c'est normal »). */
+  function alertesPrelevements() {
+    D.alertesVues = D.alertesVues || {};
+    return L.suiviPrelevements(D.ops).filter(x => !D.alertesVues[cleAlerte(x)]);
+  }
+  function texteAlerte(x) {
+    const nom = esc(x.serie);
+    if (x.type === 'absence') {
+      const liste = x.mois.map(moisFr);
+      return `<b>❌ ${nom}</b> <span class="petit">(${eur(x.montant)} par mois)</span><br><span class="petit">${x.arrete
+        ? `Plus prélevé depuis ${liste[0]} (${liste.length} mois). Contrat résilié, ou prélèvement passé sur un autre compte ?`
+        : `Absent en ${liste.join(', ')}. Vérifiez sur le relevé : prélèvement rejeté, oublié, ou mal lu.`}</span>`;
+    }
+    const ecart = x.apres - x.avant;
+    return `<b>${x.type === 'hausse' ? '📈' : '🔄'} ${nom}</b> <b class="${x.type === 'hausse' ? 'rouge' : ''}">${x.pct > 0 ? '+' : ''}${x.pct} %</b><br><span class="petit">${eur(x.avant)} → ${eur(x.apres)} par mois depuis le ${dfr(x.depuis)}${x.type === 'hausse' ? `, soit environ ${eur0(ecart * 12)} de plus par an` : ''}.${x.libelle && x.libelle !== x.serie ? ` Le nouveau montant est nommé « ${esc(x.libelle)} » : c'est sans doute le même contrat, renommez-le « ${nom} ».` : ''}</span>`;
+  }
+  function feuilleSuivi() {
+    const liste = alertesPrelevements();
+    ouvrir(entete('Prélèvements mensuels') + `<p class="tres-petit">Chaque prélèvement qui revient tous les mois est comparé d'un mois sur l'autre, sur les 12 derniers mois. Un mois dont le relevé n'est pas importé n'est pas compté comme absent.</p>` +
+      (liste.length ? liste.map((x, i) => `<div class="carte" style="margin:8px 0">${texteAlerte(x)}
+        <div class="rangee" style="margin-top:8px"><button class="btn clair mini" data-voir="${i}">Voir les prélèvements</button><button class="btn clair mini" data-ok="${i}">C'est normal</button></div></div>`).join('')
+        : '<p>✅ Tous les prélèvements mensuels sont bien passés.</p>'), f => {
+      f.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => {
+        const x = liste[+b.dataset.voir];
+        fermer();
+        aller('operations', x.nom ? { f: 'toutes', q: '', cat: '', cle: '', nom: x.nom } : { f: 'toutes', q: '', cat: '', cle: x.cle });
+      });
+      f.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => {
+        D.alertesVues[cleAlerte(liste[+b.dataset.ok])] = true;
+        enregistrer(); dessiner(); feuilleSuivi();
+      });
+    });
+  }
   function liaisonsActions() {
     const p = $('#aPhoto'), r = $('#aReleve');
     if (p) p.onclick = () => photo(null);
@@ -474,7 +515,7 @@
     liste.sort((x, y) => x.date < y.date ? 1 : x.date > y.date ? -1 : 0);
     const puces = [['toutes', 'Toutes'], ['depenses', 'Dépenses'], ['recettes', 'Recettes'], ['sanspiece', 'Sans justificatif']];
     let h = `<input class="recherche" id="q" type="search" placeholder="🔍 Rechercher (libellé, montant…)" value="${esc(filtreOps.q)}">
-      <div class="puces">${puces.map(([k, l]) => `<button class="puce ${f === k ? 'actif' : ''}" data-f="${k}">${l}</button>`).join('')}
+      <div class="puces">${filtreOps.nom && !filtreOps.cat ? `<button class="puce actif" data-nom="">✕ ${esc(filtreOps.nom)}</button>` : ''}${puces.map(([k, l]) => `<button class="puce ${f === k ? 'actif' : ''}" data-f="${k}">${l}</button>`).join('')}
       ${filtreOps.cle ? `<button class="puce actif" data-f="__cle">✕ ${esc(filtreOps.cle)}</button>` : ''}</div>
       <div class="rangee" style="margin:6px 0"><select id="oCat" class="recherche" style="flex:1;padding:8px 10px"><option value="">Toutes les catégories</option>${optionsCategories(filtreOps.cat === 'assur' && filtreOps.nom ? 'assur::' + filtreOps.nom : (filtreOps.cat || ''))}</select>
       <button class="btn clair mini" id="oReleve">🏦 Relevé</button></div>
@@ -1313,10 +1354,8 @@
     let h = '';
     if (!D.ops.length) { m.innerHTML = '<div class="vide">Importez d\'abord un relevé bancaire : les pistes d\'économies apparaîtront ici.</div>'; return; }
     const totalAbos = an.abonnements.reduce((s, x) => s + x.annuel, 0);
-    if (an.hausses.length) {
-      h += `<div class="carte"><h2>📈 Hausses de prix</h2>${an.hausses.map(x => `<div class="cat-ligne"><div class="h"><span>${esc(x.label)}</span><b class="rouge">+${x.pct} %</b></div>
-        <div class="petit">${eur(x.avant)} → ${eur(x.maintenant)} par prélèvement, soit environ ${eur0(x.annuel)} de plus par an. À renégocier ou comparer.</div></div>`).join('')}</div>`;
-    }
+    const suivi = alertesPrelevements();
+    h += `<div class="carte"><h2>🔁 Prélèvements mensuels</h2>${suivi.length ? suivi.map(x => `<div class="cat-ligne">${texteAlerte(x)}</div>`).join('') + `<button class="btn clair plein" id="oSuivi">Détail et « c'est normal »</button>` : '<p class="petit">✅ Aucun prélèvement mensuel absent ni en hausse sur les 12 derniers mois.</p>'}</div>`;
     h += `<div class="carte"><h2>🔁 Abonnements et prélèvements réguliers</h2>`;
     if (an.abonnements.length) {
       h += `<p class="petit">${an.abonnements.length} dépenses reviennent chaque mois, pour environ <b>${eur0(totalAbos)}</b> sur 12 mois. Vérifiez que chacune sert encore. Ajoutez les contrats dans Documents → Contrats pour être prévenu avant leurs échéances.</p>` +
@@ -1335,6 +1374,7 @@
     h += `<div class="carte"><h2>🏦 Frais bancaires</h2><p class="petit">${eur(an.frais)} sur la période. ${an.frais > 0 ? 'Comparez avec les offres « pro » d\'autres banques si ce montant vous paraît élevé.' : ''}</p></div>`;
     if (an.aClasser) h += `<button class="alerte" id="voirAC"><span class="ico">❔</span><span><b>${an.aClasser} opération${an.aClasser > 1 ? 's' : ''} à classer</b><br><span class="petit">Les analyses seront plus justes une fois tout classé.</span></span></button>`;
     m.innerHTML = h;
+    const bsu = $('#oSuivi'); if (bsu) bsu.onclick = feuilleSuivi;
     m.querySelectorAll('[data-op]').forEach(bt => bt.onclick = () => feuilleOp(bt.dataset.op));
     m.querySelectorAll('[data-cle]').forEach(bt => bt.onclick = () => aller('operations', { cle: bt.dataset.cle, f: 'toutes', q: '' }));
     m.querySelectorAll('[data-pasdoublon]').forEach(bt => bt.onclick = () => { const [x, y] = an.doublons[+bt.dataset.pasdoublon]; opParId(x.id).okDoublon = true; opParId(y.id).okDoublon = true; enregistrer(); vOptimiser(m); });

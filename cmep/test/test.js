@@ -282,5 +282,19 @@ eq('libellé banque ou nom choisi', ['PRLV SEPA HISCOX', 'PRELEVEMENT AXA', 'AXA
   const r = L.rapprocherRenommees(ex, lues);
   eq('renommées retrouvées à la réimportation', [r.restantes.length, r.retrouvees.length, ex[0].label, ex[0].nom, !!ex[0].nomAncien], [1, 1, 'PRLV SEPA AXA FRANCE IARD', 'AXA local', false]);
 }
+// suivi des prélèvements mensuels : absence (sauf mois sans relevé), hausse, nouveau montant sous un autre nom
+{
+  const op = (d, lab, a, x = {}) => Object.assign({ date: d, label: lab, amount: a, cat: 'assur', src: 'releve', compte: 'C1' }, x);
+  const ops = [];
+  for (let i = 1; i <= 12; i++) {
+    const m = '2026-' + String(i).padStart(2, '0');
+    if (i === 5) continue;                                            // relevé de mai non importé
+    if (i !== 4 && i !== 7) ops.push(op(m + '-05', 'PRLV SEPA AXA FRANCE IARD', i <= 9 ? -45.2 : -47.5, i <= 9 ? { nom: 'PE SB' } : { nom: 'AXA', nomAuto: true }));
+    ops.push(op(m + '-07', 'PRLV SEPA AXA FRANCE IARD', -52, { nom: 'MRP' }));
+    ops.push(op(m + '-10', 'PRLV SEPA HISCOX SA', i >= 10 ? -33 : -30));
+  }
+  const a = L.suiviPrelevements(ops).map(x => [x.type, x.serie, x.mois || x.apres]);
+  eq('suivi prélèvements', a, [['absence', 'PE SB', ['2026-04', '2026-07']], ['hausse', 'PE SB', 47.5], ['hausse', 'HISCOX', 33]]);
+}
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);
