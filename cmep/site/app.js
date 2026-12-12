@@ -40,6 +40,7 @@
     repartirAssurances();
     reclasserIndus();
     nommerAnciens();
+    corrigerNomsParMontant();
     const nn = nommerAssurances();
     if (nn) enregistrer();
   }
@@ -133,28 +134,67 @@
    * sinon celui d'un prélèvement de même montant déjà renommé, sinon l'assureur lu dans le libellé.
    * Les noms tapés à la main ne sont jamais changés.
    */
+  const memeMontant = (a, b) => Math.abs(Math.abs(a.amount) - Math.abs(b.amount)) < 0.005;
+  const assureurDe = o => L.nomAssureur(o.label) || (o.nom ? L.nomAssureur(o.nom) : null);
+  /** Même prélèvement récurrent : même montant (mensuel ou annuel) et pas un autre assureur. */
+  function memePrelevement(a, b) {
+    if (!memeMontant(a, b)) return false;
+    if (a.cat === 'assur' && b.cat === 'assur') { const x = assureurDe(a), y = assureurDe(b); return !x || !y || x === y; }
+    return L.cle(a.label) === L.cle(b.label);
+  }
+  /** Clé d'une règle de nom : le montant (et l'assureur s'il est connu). */
+  const cleNomMt = (o, assureur) => 'MT|' + Math.abs(o.amount).toFixed(2) + '|' + (assureur || '');
+  /**
+   * Donne un nom (l'assureur) aux prélèvements « Autres assurances », d'après le MONTANT :
+   * nom mémorisé pour ce montant, sinon le nom donné à la main au prélèvement le plus récent du même montant,
+   * sinon l'assureur lu dans le libellé. Les noms tapés à la main ne sont jamais changés.
+   */
   function nommerAssurances() {
     // libellé déjà remplacé à la main par un nom (quelle que soit la version) : c'est le nom, jamais écrasé
     D.ops.forEach(o => {
       if (o.nom || o.src === 'manuel' || o.src === 'facture' || !CATS_ASSUR.includes(o.cat)) return;
       if (!L.libelleBanque(o.label)) { o.nom = o.label; o.nomAncien = true; }
     });
-    const anciens = D.ops.filter(o => o.nomAncien && o.nom && o.cat === 'assur');
+    const references = D.ops.filter(o => o.cat === 'assur' && o.nom && !o.nomAuto).sort((a, b) => a.date < b.date ? 1 : -1);
     let n = 0;
     D.ops.forEach(o => {
       if (o.nom && !o.nomAuto) return;
-      const k = L.cle(o.label), mt = Math.abs(o.amount).toFixed(2);
-      let nom = (k && (D.noms[k + '|' + mt] || D.noms[k])) || null;
-      if (!nom && o.cat === 'assur' && o.amount < 0) {
-        const assureur = L.nomAssureur(o.label);
-        const memes = [...new Set(anciens.filter(x => Math.abs(Math.abs(x.amount) - Math.abs(o.amount)) < 0.005
-          && (!assureur || !L.nomAssureur(x.nom) || L.nomAssureur(x.nom) === assureur)).map(x => x.nom))];
-        nom = memes.length === 1 ? memes[0] : L.nomOrigine(o.label);
+      let nom = null;
+      if (o.cat === 'assur' && o.amount < 0) {
+        const a = L.nomAssureur(o.label);
+        nom = D.noms[cleNomMt(o, a)] || D.noms[cleNomMt(o, '')] || null;
+        if (!nom) { const r = references.find(x => memePrelevement(x, o)); if (r) nom = r.nom; }
+        if (!nom) nom = L.nomOrigine(o.label);
+      } else {
+        const k = L.cle(o.label);
+        nom = (k && D.noms[k + '|' + Math.abs(o.amount).toFixed(2)]) || null;
       }
       if (nom) { if (o.nom !== nom) n++; o.nom = nom; o.nomAuto = true; }
       else if (o.nomAuto) { delete o.nom; delete o.nomAuto; }
     });
     return n;
+  }
+  /**
+   * v17 : un nom donné à une ligne avait été étendu à toutes les lignes du même assureur.
+   * On efface ces extensions, on reprend les noms donnés aux lignes de novembre 2026 pour leur montant,
+   * puis chaque ligne est renommée d'après son montant.
+   */
+  function corrigerNomsParMontant() {
+    if ((D.version || 1) >= 17) return;
+    Object.keys(D.noms).forEach(k => { if (!k.includes('|')) delete D.noms[k]; });
+    D.ops.forEach(o => { if (o.nomAuto) { delete o.nom; delete o.nomAuto; } });
+    D.ops.filter(o => o.cat === 'assur' && o.nom && o.date.startsWith('2026-11')).sort((a, b) => a.date < b.date ? -1 : 1)
+      .forEach(o => { D.noms[cleNomMt(o, L.nomAssureur(o.label))] = o.nom; });
+    // les autres mois : même montant (et même assureur) qu'une ligne de novembre → même nom, même s'il avait été changé
+    D.ops.forEach(o => {
+      if (o.cat !== 'assur' || !(o.amount < 0) || o.date.startsWith('2026-11')) return;
+      const nom = D.noms[cleNomMt(o, L.nomAssureur(o.label))];
+      if (nom) { o.nom = nom; o.nomAuto = true; }
+    });
+    D.version = 17;
+    const n = nommerAssurances();
+    enregistrer();
+    if (n) setTimeout(() => bulle(n + ' prélèvement' + (n > 1 ? 's' : '') + " d'assurance renommé" + (n > 1 ? 's' : '') + ' d\'après le montant', 4500), 1500);
   }
   function repartirAssurances() {
     if ((D.version || 1) >= 14) return;
@@ -513,13 +553,10 @@
       const libActuel = () => champLib ? champLib.value : o.label;
       const nomAvant = o.nom || '';
       const majNom = () => {
-        const v = champNom.value.trim(), k = L.cle(o.label);
-        const autres = k && v && v !== nomAvant ? D.ops.filter(x => x.id !== o.id && L.cle(x.label) === k) : [];
-        const mt = Math.abs(o.amount);
-        const memeMt = autres.filter(x => Math.abs(Math.abs(x.amount) - mt) < 0.005).length;
-        const montantsDiff = autres.length > memeMt;
-        f.querySelector('#nomSim').innerHTML = autres.length ? `<label class="case"><input type="checkbox" id="fNomTous" checked><span>Donner ce nom ${autres.length > 1 ? 'aux ' + autres.length + ' autres opérations' : "à l'autre opération"} « ${esc(k)} » (et aux prochaines)</span></label>
-          ${montantsDiff ? `<label class="case"><input type="checkbox" id="fNomMt"><span>Seulement pour les montants de ${eur(mt)}${memeMt ? ` (${memeMt} autre${memeMt > 1 ? 's' : ''})` : ''} — utile quand un même assureur a plusieurs contrats</span></label>` : ''}` : '';
+        const v = champNom.value.trim();
+        const ref = Object.assign({}, o, { cat: baseCat(f.querySelector('#fCat').value) || o.cat });
+        const autres = v && v !== nomAvant ? D.ops.filter(x => x.id !== o.id && x.amount < 0 && (!x.nom || x.nomAuto) && memePrelevement(x, ref)) : [];
+        f.querySelector('#nomSim').innerHTML = autres.length ? `<label class="case"><input type="checkbox" id="fNomTous" checked><span>Donner ce nom ${autres.length > 1 ? 'aux ' + autres.length + ' autres prélèvements' : "à l'autre prélèvement"} de ${eur(Math.abs(o.amount))} (et aux prochains du même montant)</span></label>` : '';
       };
       if (champNom) champNom.oninput = majNom;
       const majSim = () => {
@@ -579,14 +616,9 @@
         }
         const nt = f.querySelector('#fNomTous');
         if (nt && nt.checked && o.nom) {
-          const k = L.cle(o.label), mt = Math.abs(o.amount);
-          const parMt = f.querySelector('#fNomMt') && f.querySelector('#fNomMt').checked;
-          D.noms[parMt ? k + '|' + mt.toFixed(2) : k] = o.nom;
-          D.ops.forEach(x => {
-            if (x === o || L.cle(x.label) !== k) return;
-            if (parMt && Math.abs(Math.abs(x.amount) - mt) >= 0.005) return;
-            x.nom = o.nom; x.nomAuto = true;
-          });
+          if (o.cat === 'assur') D.noms[cleNomMt(o, L.nomAssureur(o.label))] = o.nom;
+          else D.noms[L.cle(o.label) + '|' + Math.abs(o.amount).toFixed(2)] = o.nom;
+          D.ops.forEach(x => { if (x !== o && x.amount < 0 && (!x.nom || x.nomAuto) && memePrelevement(x, o)) { x.nom = o.nom; x.nomAuto = true; } });
         }
         nommerAssurances();
         if (alignees) setTimeout(() => bulle(alignees + ' ligne' + (alignees > 1 ? 's' : '') + ' passée' + (alignees > 1 ? 's' : '') + ' en recettes (catégorie de recettes)', 4000), 300);
@@ -1480,7 +1512,7 @@
       catch (e) { bulle('Fichier de sauvegarde illisible'); }
     },
   };
-  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); reclasserPoste(); repartirAssurances(); reclasserIndus(); D.noms = D.noms || {}; nommerAnciens(); nommerAssurances(); };
+  charger.apres = () => { const t = JSON.stringify(D); try { D = JSON.parse(t); } catch (e) { } const v = vierge(); D.regles = D.regles || {}; D.docs = D.docs || []; D.reglages = Object.assign(v.reglages, D.reglages || {}); D.reglages.fisc = D.reglages.fisc || {}; D.ops = D.ops || []; D.ops.forEach(o => { if (!o.cat || o.cat === 'aclasser') o.cat = o.amount > 0 ? 'autre_rec' : 'divers_dep'; }); reclasserSociete(); reclasserMebrouk(); corrigerRemises(); alignerTout(); reclasserTresorerie(); reclasserModjo(); reclasserPoste(); repartirAssurances(); reclasserIndus(); D.noms = D.noms || {}; nommerAnciens(); corrigerNomsParMontant(); nommerAssurances(); };
 
   charger();
   document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => aller(b.dataset.v));
