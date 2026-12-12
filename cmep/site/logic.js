@@ -759,7 +759,8 @@
 
   // ------------------------------------------------------------------ Free Mobile : 3 factures par prélèvement
   /** Lignes Free Mobile prélevées ensemble (indiqué par l'utilisateur) : chaque prélèvement = ces 3 factures. */
-  const GROUPES_FREE = [['0766457788', '0677707984', '0749323278']];
+  const GROUPES_FREE = [['0677707984', '0749323278', '0766457788'], ['0782414682', '0782903819', '0782607033']];
+  const COMPTES_FREE = ['16076389', '14065325'];   // compte principal (« FM-… » dans le libellé du prélèvement)
   const estFactureLigneFree = d => d.fac && d.fac.vendor === 'Free Mobile' && !d.fac.recap && d.fac.ligne;
   /**
    * Groupe (compte) de chaque ligne Free Mobile : le trio connu forme un groupe, les autres lignes l'autre compte.
@@ -771,7 +772,7 @@
     const lignes = new Set(docs.filter(estFactureLigneFree).map(d => d.fac.ligne));
     Object.keys(comptesRecap).forEach(l => lignes.add(l));
     GROUPES_FREE.forEach((g, i) => {
-      const cpt = g.map(l => comptesRecap[l]).find(Boolean) || 'G' + (i + 1);
+      const cpt = g.map(l => comptesRecap[l]).find(Boolean) || COMPTES_FREE[i] || 'G' + (i + 1);
       g.filter(l => lignes.has(l)).forEach(l => { out[l] = cpt; });
     });
     lignes.forEach(l => { if (!out[l]) out[l] = comptesRecap[l] || 'AUTRE'; });
@@ -798,13 +799,9 @@
     || /MOBILE\.FREE\.FR|FREE MOBILE/.test(sansAccents(d.text || '').toUpperCase())));
   /** Récapitulatif multilignes Free (à ne pas garder : seules les factures de chaque ligne comptent). */
   function estRecapFree(d) {
-    if (!d || !d.fac) return false;
-    const t = sansAccents(d.text || '').toUpperCase();
-    const free = /^Free/.test(d.fac.vendor || '') || /MOBILE\.FREE\.FR|FREE MOBILE/.test(t);
-    if (!free) return false;
-    if (d.fac.recap || /RECAPITULATIF|MULTILIGNE/.test(t)) return true;
-    const nums = new Set((t.match(/\b0[67](?:\s?\d\d){4}\b/g) || []).map(x => x.replace(/\D/g, '')));
-    return nums.size >= 3;
+    // seulement le récapitulatif multilignes reconnu à la lecture (en-tête « RÉCAPITULATIF MULTILIGNES » + identifiant) :
+    // une facture de ligne cite aussi d'autres numéros (détail des appels), elle ne doit jamais être prise pour un récapitulatif
+    return !!(d && d.fac && d.fac.recap && !d.fac.ligne && (/^Free/.test(d.fac.vendor || '') || /FREE/.test(sansAccents(d.text || '').toUpperCase())));
   }
   /**
    * Un prélèvement Free Mobile ne garde que ses factures de ligne (une par ligne d'un même compte, somme = montant) :
