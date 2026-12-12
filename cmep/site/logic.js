@@ -522,6 +522,22 @@
   }
 
   /**
+   * Opérations renommées à la main avant que l'appli garde le libellé du relevé (« nomAncien ») :
+   * à la réimportation du relevé, on les retrouve par la date, le montant et le compte, et on leur rend
+   * le libellé de la banque (le nom choisi est gardé). Elles ne sont donc pas ajoutées une 2e fois.
+   */
+  function rapprocherRenommees(existantes, lues) {
+    const prises = new Set(), restantes = [], retrouvees = [];
+    lues.forEach(o => {
+      const x = existantes.find(e => e.nomAncien && !prises.has(e) && e.date === o.date && Math.abs(e.amount - o.amount) < 0.005
+        && (!e.compte || !o.compte || e.compte === o.compte));
+      if (x) { prises.add(x); x.label = o.label; if (o.compte && !x.compte) x.compte = o.compte; delete x.nomAncien; retrouvees.push(x); }
+      else restantes.push(o);
+    });
+    return { restantes, retrouvees };
+  }
+
+  /**
    * Une remise de chèques ou de carte bancaire est toujours une entrée d'argent : si la lecture du relevé
    * l'a mise en sortie, c'est une erreur de lecture. (Les commissions, frais et impayés restent des sorties.)
    */
@@ -1048,7 +1064,7 @@
       const t = typeOp(o);
       const nature = o.cat === 'sas_reint' ? 'Dépense à refacturer à la SAS Médicale Esthetic (non déductible)' : o.cat === 'perso_dep' ? 'Dépense personnelle (non déductible)' : o.cat === 'treso_rec' ? 'Recette (trésorerie, non imposable)' : t === 'rec' ? 'Recette' : t === 'dep' ? 'Dépense' : 'Virement entre comptes';
       const dt = o.date.split('-').reverse().join('/');
-      lignes.push([dt, o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
+      lignes.push([dt, o.nom && o.nom !== o.label ? o.nom + ' – ' + o.label : o.label, (CAT[o.cat] || CAT.aclasser).label, nature, euros(o.amount), noms.join(', '), o.note || ''].map(ech).join(';'));
     });
     return { csv: lignes.join('\r\n'), fichiers };
   }
@@ -1182,6 +1198,62 @@
     });
   }
 
+  // ------------------------------------------------------------------ nom de l'origine (assureur…)
+  /** Assureurs connus : mots cherchés entiers dans le libellé du relevé → nom affiché. */
+  const ASSUREURS = [
+    [['LA MEDICALE', 'MEDICALE DE FRANCE'], 'La Médicale'],
+    [['MACSF'], 'MACSF'],
+    [['SWISSLIFE', 'SWISS LIFE'], 'Swiss Life'],
+    [['AXA'], 'AXA'],
+    [['ALLIANZ'], 'Allianz'],
+    [['HISCOX'], 'Hiscox'],
+    [['GENERALI'], 'Generali'],
+    [['RELYENS', 'SHAM'], 'Relyens'],
+    [['MAAF'], 'MAAF'], [['MMA'], 'MMA'], [['MAIF'], 'MAIF'], [['MACIF'], 'MACIF'], [['MATMUT'], 'Matmut'],
+    [['GMF'], 'GMF'], [['GAN'], 'Gan'], [['GROUPAMA'], 'Groupama'], [['THELEM'], 'Thélem'], [['AREAS'], 'Areas'],
+    [['AG2R'], 'AG2R La Mondiale'], [['MALAKOFF'], 'Malakoff Humanis'], [['APRIL'], 'April'],
+    [['HARMONIE'], 'Harmonie Mutuelle'], [['MUTUELLE GENERALE'], 'La Mutuelle Générale'], [['MGEN'], 'MGEN'],
+    [['ASSURANCES DU CREDIT MUTUEL', 'ACM IARD', 'ACM VIE', 'ACM'], 'Assurances du Crédit Mutuel'],
+    [['PACIFICA'], 'Pacifica (Crédit Agricole)'], [['PREDICA'], 'Predica (Crédit Agricole)'],
+    [['CARDIF'], 'BNP Paribas Cardif'], [['CNP'], 'CNP Assurances'], [['ABEILLE', 'AVIVA'], 'Abeille Assurances'],
+    [['HENNER'], 'Henner'], [['ALPTIS'], 'Alptis'], [['APIVIA'], 'Apivia'], [['STELLO'], 'Stello'],
+    [['CHUBB'], 'Chubb'], [['ZURICH'], 'Zurich'], [['AIG'], 'AIG'], [['QBE'], 'QBE'], [['WAKAM'], 'Wakam'],
+    [['LEOCARE'], 'Leocare'], [['ALAN'], 'Alan'], [['SOGESSUR'], 'Sogessur'], [['PREVOIR'], 'Prévoir'],
+    [['PRO BTP'], 'PRO BTP'], [['SMACL'], 'SMACL'], [['VERLINGUE'], 'Verlingue'], [['MNT'], 'MNT'],
+  ];
+  /** Nom de l'assureur cité dans un libellé (null si aucun connu). */
+  function nomAssureur(libelle) {
+    const m = mots(libelle);
+    for (const [l, nom] of ASSUREURS) if (l.some(x => m.includes(' ' + x + ' '))) return nom;
+    return null;
+  }
+  // mots de début de libellé bancaire, et mots qui ne disent rien de l'origine
+  const DEBUT_BANQUE = /^(PRLV|PRELEV|PRELEVEMENT|PRELEVEMENTS|VIR|VIREMENT|CB|CARTE|PAIEMENT|PAIE|ECH|ECHEANCE|F|FRAIS|COTIS|COTISATION|REMB|REMBOURSEMENT|RETRAIT|CHEQUE|CHQ|REM|REMISE|AVOIR|COMMISSION|COM|INTERETS|SEPA|DEBIT|ACHAT|TIP|TELEREGLEMENT|DOMICILIATION|IMPAYE|REJET)$/;
+  /** Le libellé ressemble-t-il à une ligne de relevé bancaire (et pas à un nom choisi à la main) ? */
+  function libelleBanque(libelle) {
+    const premier = sansAccents(libelle || '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').trim().split(/\s+/)[0] || '';
+    return DEBUT_BANQUE.test(premier) || /\d{4,}/.test(libelle || '');
+  }
+  const FORMES = new Set(['SA', 'SAS', 'SARL', 'SE', 'SCI', 'IARD', 'EURL', 'SASU', 'SNC', 'CIE', 'STE']);
+  /** Nom de l'origine d'un prélèvement : l'assureur s'il est connu, sinon le nom du créancier tiré du libellé. */
+  function nomOrigine(libelle) {
+    const a = nomAssureur(libelle);
+    if (a) return a;
+    const ms = sansAccents(libelle || '').toUpperCase().replace(/[^A-Z0-9&' ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+    let i = 0;
+    while (i < ms.length && (DEBUT_BANQUE.test(ms[i]) || ['EUROPEEN', 'EUROPEENNE', 'DE', 'DU', 'SEPA'].includes(ms[i]))) i++;
+    const garde = [];
+    for (; i < ms.length && garde.length < 4; i++) {
+      const m = ms[i];
+      if (/\d/.test(m) || /^(REF|MOTIF|MANDAT|ICS|RUM|LIB|ECH|NUM|NO|N|CONTRAT|CTR|POLICE|ADHERENT)$/.test(m)) break;
+      if (FORMES.has(m)) continue;
+      garde.push(m);
+    }
+    if (!garde.length) return null;
+    const petits = ['DE', 'DU', 'LA', 'LE', 'ET', 'DES', 'D', 'L', 'EN', 'AU', 'AUX'];
+    return garde.map((m, n) => petits.includes(m) && n ? m.toLowerCase() : m.length <= 3 ? m : m.charAt(0) + m.slice(1).toLowerCase()).join(' ');
+  }
+
   /** Grands postes de dépenses (page d'accueil) : chaque catégorie appartient à un groupe. */
   const GROUPES_DEP = [
     { id: 'locaux', label: 'Locaux', ico: '🏢', cats: ['loyer', 'energie', 'entretien'] },
@@ -1212,7 +1284,7 @@
   }
 
   const API = {
-    GROUPES_DEP, parGroupes, lireComptesAnnuels, historiqueComptes,
+    GROUPES_DEP, parGroupes, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,

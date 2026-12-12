@@ -177,3 +177,7 @@ details.groupe .sous .cat-ligne .h { font-size: 13px; }
 .evol-table td { text-align: right; padding: 3px 2px; border-top: 1px solid var(--fond); }
 .evol-table td:first-child { text-align: left; color: var(--gris); }
 .evol-table tr.fort td { font-weight: 700; color: inherit; }
+/* sous-classes de « Autres assurances » (une ligne par assureur) */
+.sous-noms { margin: -2px 0 8px 16px; padding-left: 8px; border-left: 2px dashed var(--ligne); }
+.nom-ligne { display: block; width: 100%; border: 0; background: none; padding: 0; text-align: left; margin: 5px 0; }
+.nom-ligne .h { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--gris); }

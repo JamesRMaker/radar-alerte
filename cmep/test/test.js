@@ -272,5 +272,15 @@ const motsCa = [mot(10, 10, 'Du'), mot(10, 25, '01/01/2025'), mot(10, 80, 'au'),
 const lca = L.lireComptesAnnuels(motsCa);
 eq('comptes annuels', [lca.fin, lca.n.ca, lca.n.salaires, lca.n.chargesExpl, lca.n.interets, lca.n.resultat, lca.n1.ca, lca.n1.interets, lca.n1.resultat, lca.debutN1], ['2025-12-31', 120000, 50000, 110000, 0, 9000, 90500, 800, -4500, '2024-03-01']);
 eq('historique', L.historiqueComptes([lca]).map(x => [x.annee, x.mois, x.ca]), [[2024, 10, 90500], [2025, 12, 120000]]);
+// noms d'origine des prélèvements d'assurance (sous-classes)
+eq('nom assureur', ['PRLV SEPA AXA FRANCE IARD REF 12345', 'PRLV SEPA ACM IARD SA', 'PRELEVEMENT EUROPEEN 1234567 DE: LA MEDICALE', 'PRLV SEPA HDI GLOBAL SE', 'PRLV SEPA CAISSE DE PREVOYANCE XYZ 2026'].map(L.nomOrigine),
+  ['AXA', 'Assurances du Crédit Mutuel', 'La Médicale', 'HDI Global', 'Caisse de Prevoyance XYZ']);
+eq('libellé banque ou nom choisi', ['PRLV SEPA HISCOX', 'PRELEVEMENT AXA', 'AXA local cabinet', 'Hiscox RC'].map(L.libelleBanque), [true, true, false, false]);
+{
+  const ex = [{ date: '2026-11-05', amount: -45.2, label: 'AXA local', nom: 'AXA local', nomAncien: true, compte: 'C1' }, { date: '2026-11-05', amount: -45.2, label: 'PRLV SEPA HISCOX', compte: 'C1' }];
+  const lues = [{ date: '2026-11-05', amount: -45.2, label: 'PRLV SEPA AXA FRANCE IARD', compte: 'C1' }, { date: '2026-11-06', amount: -10, label: 'PRLV SEPA MMA', compte: 'C1' }];
+  const r = L.rapprocherRenommees(ex, lues);
+  eq('renommées retrouvées à la réimportation', [r.restantes.length, r.retrouvees.length, ex[0].label, ex[0].nom, !!ex[0].nomAncien], [1, 1, 'PRLV SEPA AXA FRANCE IARD', 'AXA local', false]);
+}
 console.log(ok + ' réussis, ' + ko + ' échoués');
 process.exit(ko ? 1 : 0);
