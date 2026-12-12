@@ -250,12 +250,25 @@ const rc = L.lireFacture('Site Internet : http://mobile.free.fr\nRECAPITULATIF M
 eq('récapitulatif Free', [rc.amount, rc.recap, rc.compte, rc.lignes.join(',')], [57.97, true, '14065325', '0782414682,0782607033']);
 const fl = (id, ligne, date, amount, numero) => ({ id, fac: { vendor: 'Free Mobile', ligne, date, amount, numero } });
 const cpts = { '0782414682': 'B', '0782607033': 'B', '0782903819': 'B', '0677707984': 'A', '0749323278': 'A', '0766457788': 'A' };
-eq('lignes d un autre compte exclues', L.correspondancesGroupe([{ id: 'a', date: '2026-04-12', label: 'Prlv Free Mobile ++FM-A-2', amount: -41.98, docs: [] }].map(o => (o.label = o.label.replace('FM-A', 'FM-111111'), o)),
+eq('lignes d un autre compte exclues', L.rapprocherFree([{ id: 'a', date: '2026-04-12', label: 'Prlv Free Mobile ++FM-111111-2', amount: -41.98, docs: [] }],
   [fl('b1', '0782414682', '2026-04-08', 25.99), fl('b2', '0782607033', '2026-03-29', 15.99), fl('a1', '0677707984', '2026-04-08', 2), fl('a2', '0749323278', '2026-03-24', 19.99), fl('a3', '0766457788', '2026-03-29', 19.99)],
-  { '0782414682': '222222', '0782607033': '222222', '0677707984': '111111', '0749323278': '111111', '0766457788': '111111' }).map(g => g.ids.sort().join('')), ['a1a2a3']);
+  L.groupesFree([fl('b1', '0782414682'), fl('b2', '0782607033'), fl('a1', '0677707984'), fl('a2', '0749323278'), fl('a3', '0766457788')], { '0782414682': '222222', '0782607033': '222222', '0677707984': '111111', '0749323278': '111111', '0766457788': '111111' })).map(g => g.ids.sort().join('')), ['a1a2a3']);
 eq('facture couverte par le récapitulatif', L.couvertes([{ op: { id: 'p' }, d: { fac: { recap: true }, text: 'TOTAL 57.97 2570084672 07 82 41 46 82' } }], [fl('x', '0782414682', '2026-04-08', 25.99, '2570084672'), fl('y', '0782607033', '2026-03-29', 15.99, '2570084999')]).map(p => p.id), ['x']);
-eq('facture manquante', L.groupesPartiels([{ id: 'o', date: '2026-10-12', label: 'Prlv Free Mobile ++FM-222222-2', amount: -47.99, docs: [] }], [fl('x', '0782414682', '2026-10-08', 16.01), fl('y', '0782607033', '2026-09-29', 15.99), fl('z', '0782903819', '2026-10-13', 15.99)],
+eq('facture manquante', L.rapprocherFree([{ id: 'o', date: '2026-10-12', label: 'Prlv Free Mobile ++FM-222222-2', amount: -47.99, docs: [] }], [fl('x', '0782414682', '2026-10-08', 16.01), fl('y', '0782607033', '2026-09-29', 15.99), fl('z', '0782903819', '2026-10-13', 15.99)],
   { '0782414682': '222222', '0782607033': '222222', '0782903819': '222222' }).map(g => [g.ids.join(''), g.manque, g.lignes.join()]), [['xy', 15.99, '0782903819']]);
+{
+  // trio 07 66 45 76 88 / 06 77 70 79 84 / 07 49 32 32 78 : toujours ensemble, jamais mélangé avec l'autre compte
+  let n = 0; const inv = (ligne, date, amount) => ({ id: 'f' + (n++), fac: { vendor: 'Free Mobile', ligne, date, amount } });
+  const A = ['0766457688', '0677707984', '0749323278'], B = ['0782414682', '0782607033', '0782903819'], docs = [];
+  ['2026-10-02', '2026-11-02'].forEach(dt => { A.forEach((l, i) => docs.push(inv(l, dt, [19.99, 9.99, 2][i]))); B.forEach((l, i) => docs.push(inv(l, dt, [15.99, 12, 5][i]))); });
+  const ops = ['2026-10-06', '2026-11-06'].flatMap(dt => [{ date: dt, label: 'PRLV SEPA FREE MOBILE FM-16076389', amount: -31.98, docs: [] }, { date: dt, label: 'PRLV SEPA FREE MOBILE FM-14065325', amount: -32.99, docs: [] }]);
+  const g = L.groupesFree(docs);
+  eq('Free 3 factures par prélèvement', L.rapprocherFree(ops, docs, g).map(x => x.ids.map(i => docs.find(d => d.id === i).fac.ligne).sort().join(',')),
+    [A.slice().sort().join(','), B.slice().sort().join(','), A.slice().sort().join(','), B.slice().sort().join(',')]);
+  const par = {}; docs.forEach(d => { par[d.id] = d; });
+  eq('Free mélangé = à refaire', L.freeMalRapproches([{ date: '2026-10-06', label: 'PRLV SEPA FREE MOBILE FM-16076389', amount: -31.98, docs: ['f0', 'f4', 'f5'] }, { date: '2026-10-06', label: 'PRLV SEPA FREE MOBILE', amount: -31.98, docs: ['f0', 'f1', 'f2'] }], par, g).length, 1);
+  eq('jamais une facture de ligne seule', L.affecter([{ date: '2026-10-06', label: 'PRLV FREE MOBILE', amount: -19.99, docs: [] }], [docs[0]]).length, 0);
+}
 const dansGroupe = new Set(L.GROUPES_DEP.flatMap(g => g.cats));
 eq('chaque catégorie de dépense a son groupe', L.CATS.filter(c => c.type === 'dep' && !dansGroupe.has(c.id)).map(c => c.id), []);
 eq('regroupement', L.parGroupes({ loyer: 1242, energie: 80, rcp: 170, prevoyance: 883, perso_dep: 0 }).map(g => [g.id, g.total, g.postes.map(p => p[0]).join()]), [['assurances', 1053, 'prevoyance,rcp'], ['locaux', 1322, 'loyer,energie']].sort((a, b) => b[1] - a[1]));

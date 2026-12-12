@@ -42,6 +42,7 @@
     nommerAnciens();
     corrigerNomsParMontant();
     rangerImpots();
+    refaireFree();
     const nn = nommerAssurances();
     if (nn) enregistrer();
   }
@@ -223,6 +224,13 @@
     D.version = 18;
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' ligne' + (n > 1 ? 's' : '') + " d'IS rangée" + (n > 1 ? 's' : '') + ' dans « Impôt sur les sociétés »', 4500), 2000);
+  }
+  /** v19 : prélèvements Free Mobile refaits (3 factures du même compte, lignes 07 66 45 76 88, 06 77 70 79 84, 07 49 32 32 78 ensemble). */
+  function refaireFree() {
+    if ((D.version || 1) >= 19) return;
+    D.version = 19;
+    const r = rapprocherTout();
+    if (r.freeDefaits || r.groupes) setTimeout(() => bulle('Free Mobile : ' + resumeRappro(r), 6000), 2500);
   }
   function repartirAssurances() {
     if ((D.version || 1) >= 14) return;
@@ -438,12 +446,18 @@
       // sous-classes de « Autres assurances » : une ligne par assureur
       const parNom = {};
       ops.forEach(o => { if (SOUS_CLASSES[o.cat] && L.typeOp(o) === 'dep') { const p = parNom[o.cat] = parNom[o.cat] || {}; const k = nomOp(o); p[k] = (p[k] || 0) - o.amount; } });
+      // Impôts & taxes : TVA, CFE… et IS directement au même niveau
+      const postesAffiches = g => g.id !== 'impots' ? g.postes : g.postes.flatMap(([c, v]) => {
+        if (c === 'is') return [['is', v]];
+        const sous = Object.entries(parNom[c] || {}).filter(([, x]) => x > 0);
+        return sous.length ? sous.map(([n, x]) => [c, x, n]) : [[c, v]];
+      }).sort((a, b) => b[1] - a[1]);
       const lignesNoms = (c, v) => { const sous = Object.entries(parNom[c] || {}).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]); return !sous.length ? '' : `<div class="sous-noms">${sous.map(([n, x]) => `<button class="nom-ligne" data-cat="${c}" data-nom="${esc(n)}"><div class="h"><span>${esc(n)}</span><b>${eur0(x)}</b></div><div class="jauge fine"><div style="width:${Math.max(2, x / v * 100)}%"></div></div></button>`).join('')}</div>`; };
       h += `<div class="carte"><h2>Où part l'argent</h2><p class="tres-petit" style="margin-top:-4px">Touchez un poste pour voir le détail.</p>${groupes.map(g => `<details class="groupe">
         <summary><div class="h"><span>${g.ico} <b>${esc(g.label)}</b></span><b>${eur0(g.total)}</b></div>
           <div class="jauge"><div style="width:${Math.max(2, g.total / t.dep * 100)}%"></div></div>
           <div class="tres-petit">${Math.round(g.total / t.dep * 100)} % des dépenses${g.postes.length > 1 ? ' · ' + g.postes.length + ' postes' : ''}</div></summary>
-        <div class="sous">${g.postes.map(([c, v]) => `<button class="cat-ligne" data-cat="${c}" style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(cat(c).label)}</span><b>${eur0(v)}</b></div><div class="jauge fine"><div style="width:${Math.max(2, v / g.total * 100)}%"></div></div></button>${lignesNoms(c, v)}`).join('')}</div>
+        <div class="sous">${postesAffiches(g).map(([c, v, nom]) => `<button class="cat-ligne" data-cat="${c}"${nom ? ` data-nom="${esc(nom)}"` : ''} style="display:block;width:100%;border:0;background:none;padding:0;text-align:left"><div class="h"><span>${cat(c).ico} ${esc(nom || cat(c).label)}</span><b>${eur0(v)}</b></div><div class="jauge fine"><div style="width:${Math.max(2, v / g.total * 100)}%"></div></div></button>${nom ? '' : lignesNoms(c, v)}`).join('')}</div>
       </details>`).join('')}</div>`;
     }
     m.innerHTML = h;
@@ -1263,12 +1277,31 @@
     // même facture importée deux fois : on n'en garde qu'une à rattacher
     const dbl = L.doublons(factures, d => !!opDuDoc(d.id));
     factures.forEach(d => { if (dbl[d.id]) d.doublonDe = dbl[d.id]; else delete d.doublonDe; });
+    // Free Mobile : chaque prélèvement = une facture par ligne d'un même compte (3 factures) ; les mauvais rapprochements sont défaits
+    const grFree = L.groupesFree(factures);
+    const parId = {}; factures.forEach(d => { parId[d.id] = d; });
+    const malFree = L.freeMalRapproches(D.ops, parId, grFree);
+    malFree.forEach(o => {
+      o.docs = o.docs.filter(id => !(parId[id] && parId[id].fac && parId[id].fac.vendor === 'Free Mobile' && !parId[id].fac.recap && parId[id].fac.ligne));
+      delete o.manque; delete o.manqueLignes;
+    });
+    // une facture de ligne Free rattachée seule à un autre prélèvement (même montant par hasard) est aussi reprise
+    D.ops.forEach(o => {
+      if (!o.docs || !o.docs.length || /FREE|\bFM\b/.test(L.sansAccents(o.label).toUpperCase().replace(/[^A-Z0-9]+/g, ' '))) return;
+      const avant = o.docs.length;
+      o.docs = o.docs.filter(id => !(parId[id] && parId[id].fac && parId[id].fac.vendor === 'Free Mobile' && !parId[id].fac.recap && parId[id].fac.ligne));
+      if (o.docs.length !== avant) malFree.push(o);
+    });
     const libresF = () => factures.filter(d => !opDuDoc(d.id) && !d.doublonDe && d.fac && d.fac.amount);
     let seuls = 0, groupes = 0, factures2 = 0;
     L.affecter(D.ops, libresF()).forEach(p => { p.op.docs = (p.op.docs || []).concat(p.id); seuls++; });
     // factures listées dans un récapitulatif (Free multilignes) déjà rattaché : même prélèvement
     const rattaches = factures.filter(d => d.fac && d.fac.recap).map(d => ({ d, op: opDuDoc(d.id) })).filter(x => x.op);
     L.couvertes(rattaches, libresF()).forEach(p => { p.op.docs.push(p.id); seuls++; });
+    L.rapprocherFree(D.ops, libresF(), grFree).forEach(g => {
+      g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures2 += g.ids.length;
+      if (g.manque) { g.op.manque = g.manque; g.op.manqueLignes = g.lignes; } else { delete g.op.manque; delete g.op.manqueLignes; }
+    });
     L.correspondancesGroupe(D.ops, libresF(), L.comptesLignes(factures)).forEach(g => {
       g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures2 += g.ids.length;
     });
@@ -1278,9 +1311,9 @@
       groupes++; factures2 += g.ids.length;
     });
     enregistrer();
-    return { seuls, groupes, factures: factures2, doublons: Object.keys(dbl).length };
+    return { seuls, groupes, factures: factures2, doublons: Object.keys(dbl).length, freeDefaits: malFree.length };
   }
-  const resumeRappro = r => (!r.seuls && !r.groupes ? 'Aucune nouvelle correspondance trouvée' : [r.seuls ? `${r.seuls} facture${r.seuls > 1 ? 's' : ''} rattachée${r.seuls > 1 ? 's' : ''}` : '', r.groupes ? `${r.groupes} prélèvement${r.groupes > 1 ? 's' : ''} regroupant ${r.factures} factures` : ''].filter(Boolean).join(' · ')) + (r.doublons ? ` · ${r.doublons} doublon${r.doublons > 1 ? 's' : ''} mis de côté` : '');
+  const resumeRappro = r => (!r.seuls && !r.groupes ? 'Aucune nouvelle correspondance trouvée' : [r.seuls ? `${r.seuls} facture${r.seuls > 1 ? 's' : ''} rattachée${r.seuls > 1 ? 's' : ''}` : '', r.groupes ? `${r.groupes} prélèvement${r.groupes > 1 ? 's' : ''} regroupant ${r.factures} factures` : ''].filter(Boolean).join(' · ')) + (r.doublons ? ` · ${r.doublons} doublon${r.doublons > 1 ? 's' : ''} mis de côté` : '') + (r.freeDefaits ? ` · ${r.freeDefaits} prélèvement${r.freeDefaits > 1 ? 's' : ''} Free refait${r.freeDefaits > 1 ? 's' : ''} (3 factures du même compte)` : '');
 
   function onReluTous(liste) {
     $('#lecture').hidden = true;

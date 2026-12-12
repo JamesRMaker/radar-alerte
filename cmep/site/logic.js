@@ -747,7 +747,7 @@
       const ids = [], manquantes = [];
       let somme = 0;
       lignes.forEach(l => {
-        const c = docs.filter(d => !pris.has(d.id) && d.fac && !d.fac.recap && d.fac.ligne === l && d.fac.amount > 0 && d.fac.date)
+        const c = docs.filter(d => !pris.has(d.id) && d.fac && !d.fac.recap && d.fac.ligne === l && d.fac.amount > 0 && d.fac.date && !estFactureLigneFree(d))
           .map(d => ({ d, e: jour(o.date) - jour(d.fac.date) })).filter(x => x.e >= 0 && x.e <= 40).sort((a, b) => a.e - b.e)[0];
         if (c) { ids.push(c.d.id); somme += c.d.fac.amount; } else manquantes.push(l);
       });
@@ -757,9 +757,88 @@
     return out;
   }
 
+  // ------------------------------------------------------------------ Free Mobile : 3 factures par prélèvement
+  /** Lignes Free Mobile prélevées ensemble (indiqué par l'utilisateur) : chaque prélèvement = ces 3 factures. */
+  // (07 66 45 76 88 donné par l'utilisateur ; 07 66 45 77 88 vu dans d'anciennes factures : on garde les deux, seules les lignes présentes comptent)
+  const GROUPES_FREE = [['0766457688', '0766457788', '0677707984', '0749323278']];
+  const estFactureLigneFree = d => d.fac && d.fac.vendor === 'Free Mobile' && !d.fac.recap && d.fac.ligne;
+  /**
+   * Groupe (compte) de chaque ligne Free Mobile : le trio connu forme un groupe, les autres lignes l'autre compte.
+   * Le numéro de compte vient des récapitulatifs quand ils sont importés. Renvoie { ligne: cléDuGroupe }.
+   */
+  function groupesFree(docs, comptesRecap) {
+    comptesRecap = comptesRecap || comptesLignes(docs);
+    const out = {};
+    const lignes = new Set(docs.filter(estFactureLigneFree).map(d => d.fac.ligne));
+    Object.keys(comptesRecap).forEach(l => lignes.add(l));
+    GROUPES_FREE.forEach((g, i) => {
+      const cpt = g.map(l => comptesRecap[l]).find(Boolean) || 'G' + (i + 1);
+      g.filter(l => lignes.has(l)).forEach(l => { out[l] = cpt; });
+    });
+    lignes.forEach(l => { if (!out[l]) out[l] = comptesRecap[l] || 'AUTRE'; });
+    return out;
+  }
+  const estPrelevementFree = o => o.amount < 0 && libelleDe(o, 'Free Mobile');
+  /**
+   * Prélèvements Free Mobile mal rapprochés : ils doivent contenir une facture par ligne d'un même compte
+   * (3 factures), dont la somme fait le montant prélevé. Renvoie les opérations à défaire.
+   */
+  function freeMalRapproches(ops, docsParId, groupes) {
+    return ops.filter(o => estPrelevementFree(o) && (o.docs || []).some(id => docsParId[id] && estFactureLigneFree(docsParId[id]))).filter(o => {
+      const f = o.docs.map(id => docsParId[id]).filter(d => d && estFactureLigneFree(d));
+      const g = new Set(f.map(d => groupes[d.fac.ligne]));
+      if (g.size !== 1) return true;                                           // factures de deux comptes
+      if (new Set(f.map(d => d.fac.ligne)).size !== f.length) return true;     // deux factures de la même ligne
+      const somme = f.reduce((s, d) => s + d.fac.amount, 0);
+      if (Math.abs(somme - Math.abs(o.amount)) < 0.05) return f.length < 2;     // une facture de ligne seule : jamais
+      return !(o.manque > 0) || Math.abs(somme + o.manque - Math.abs(o.amount)) > 0.05;   // groupe partiel déclaré
+    });
+  }
+  /**
+   * Rattache à chaque prélèvement Free Mobile les factures d'un même compte (une par ligne) émises dans les 40 jours
+   * avant, dont la somme fait le montant. Sinon, si un seul compte a des factures qui ne suffisent pas, groupe partiel.
+   * docs : factures libres. Renvoie [{ op, ids, manque?, lignes? }].
+   */
+  function rapprocherFree(ops, docs, groupes) {
+    const jour = s => Date.parse(s) / 864e5;
+    const libres = docs.filter(d => estFactureLigneFree(d) && d.fac.amount > 0 && d.fac.date);
+    const parGroupe = {};
+    Object.keys(groupes).forEach(l => { (parGroupe[groupes[l]] = parGroupe[groupes[l]] || []).push(l); });
+    const pris = new Set(), out = [];
+    ops.filter(o => estPrelevementFree(o) && !(o.docs && o.docs.length)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
+      const cible = Math.abs(o.amount), jo = jour(o.date);
+      const cpt = ((o.label || '').match(/FM-?\s?(\d{6,})/) || [])[1];
+      const essais = [];
+      Object.entries(parGroupe).forEach(([g, lignes]) => {
+        if (cpt && !/^(G\d+|AUTRE)$/.test(g) && g !== cpt) return;         // compte prélevé connu : pas l'autre
+        if (cpt && /^(G\d+|AUTRE)$/.test(g) && Object.values(groupes).includes(cpt)) return;
+        const choix = [], manquantes = [];
+        lignes.forEach(l => {
+          const c = libres.filter(d => !pris.has(d.id) && d.fac.ligne === l).map(d => ({ d, e: jo - jour(d.fac.date) }))
+            .filter(x => x.e >= 0 && x.e <= 40).sort((a, b) => a.e - b.e)[0];
+          if (c) choix.push(c); else manquantes.push(l);
+        });
+        if (!choix.length) return;
+        // ligne qui n'existait pas à cette date (aucune facture à ± 70 jours) : pas « manquante »
+        manquantes.splice(0, manquantes.length, ...manquantes.filter(l => libres.concat(docs).some(d => d.fac && d.fac.ligne === l && Math.abs(jo - jour(d.fac.date || '1970-01-01')) <= 70)));
+        const somme = choix.reduce((s, x) => s + x.d.fac.amount, 0);
+        essais.push({ g, choix, manquantes, somme, ec: choix.reduce((s, x) => s + Math.abs(x.e), 0) });
+      });
+      const exact = essais.filter(x => x.choix.length >= 2 && Math.abs(x.somme - cible) < 0.05).sort((a, b) => a.ec - b.ec)[0];
+      if (exact) { exact.choix.forEach(x => pris.add(x.d.id)); out.push({ op: o, ids: exact.choix.map(x => x.d.id) }); return; }
+      const partiels = essais.filter(x => x.manquantes.length && x.somme < cible - 0.05 && x.choix.length >= 2);
+      if (partiels.length === 1) {
+        const x = partiels[0];
+        x.choix.forEach(y => pris.add(y.d.id));
+        out.push({ op: o, ids: x.choix.map(y => y.d.id), manque: Math.round((cible - x.somme) * 100) / 100, lignes: x.manquantes });
+      }
+    });
+    return out;
+  }
+
   function correspondancesGroupe(ops, docs, comptes) {
     comptes = comptes || comptesLignes(docs);
-    const libres = docs.filter(d => d.fac && d.fac.amount > 0 && d.fac.date && d.fac.vendor && !d.fac.recap);
+    const libres = docs.filter(d => d.fac && d.fac.amount > 0 && d.fac.date && d.fac.vendor && !d.fac.recap && !estFactureLigneFree(d));
     const pris = new Set(), out = [];
     const jour = s => Date.parse(s) / 864e5;
     ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
@@ -821,9 +900,11 @@
     const libres = ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).map(o => ({ o, l: net(o.label), j: jour(o.date) }));
     const paires = [];
     docs.filter(d => d.fac && d.fac.amount > 0).forEach(d => {
+      const ligneFree = estFactureLigneFree(d);   // une facture de ligne Free n'est jamais seule sur un prélèvement Free
       const num = d.fac.numero && d.fac.numero.replace(/[^A-Z0-9]/g, '');
       const jd = d.fac.date ? jour(d.fac.date) : null;
       libres.forEach(x => {
+        if (ligneFree && estPrelevementFree(x.o)) return;
         const memeMontant = Math.abs(Math.abs(x.o.amount) - d.fac.amount) < 0.015;
         const parNumero = num && num.length >= 6 && x.l.includes(' ' + num + ' ');
         if (parNumero && Math.abs(Math.abs(x.o.amount) - d.fac.amount) < Math.max(1, d.fac.amount * 0.02)) { paires.push({ x, d, s: -1000 }); return; }
@@ -1367,7 +1448,9 @@
     { id: 'services', label: 'Honoraires, banque & formation', ico: '📑', cats: ['honor', 'banque', 'pro', 'formation'] },
     { id: 'loisirs', label: 'Loisirs', ico: '🏖️', cats: ['ancv', 'postures'] },
     { id: 'deplacements', label: 'Déplacements & repas', ico: '🚗', cats: ['vehicule', 'repas'] },
-    { id: 'impots', label: 'Impôts, emprunt & dividendes', ico: '🏛️', cats: ['taxes', 'is', 'emprunt', 'dividendes'] },
+    { id: 'impots', label: 'Impôts & taxes (TVA, CFE, IS)', ico: '🏛️', cats: ['taxes', 'is'] },
+    { id: 'emprunt', label: 'Emprunt', ico: '🏦', cats: ['emprunt'] },
+    { id: 'dividendes', label: 'Dividendes', ico: '💶', cats: ['dividendes'] },
     { id: 'hors', label: 'Hors activité (à réintégrer)', ico: '↩️', cats: ['perso_dep', 'sas_reint'] },
     { id: 'divers', label: 'Divers', ico: '•', cats: ['indus', 'divers_dep', 'aclasser'] },
   ];
@@ -1388,7 +1471,7 @@
 
   const API = {
     GROUPES_DEP, parGroupes, suiviPrelevements, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
-    categorieContrat, lieeAuContrat, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
+    categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
