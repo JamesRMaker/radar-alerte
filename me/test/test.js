@@ -324,8 +324,10 @@ eq('acompte IS rangé en IS', L.categoriser('PRLV SEPA DGFIP IMPOT ISAC 2026', -
 
 // ===================================================================== SAS Médical Esthetic
 eq('SAS catégories', [['VIR INST REDEVANCE SELARL VG6011', -4000], ['VIR INST AVANCE REDEVANCE GR CM', -3000], ['VIR MEBROUK RAHMA', -500], ['REM CB 12345', 800],
-  ['REMISE CHEQUES 0012', 440], ['PRLV SEPA GRENKE LOCATION', -1200], ['PRLV SEPA SERIDERM', -300], ['VIR DUPONT MARIE', 250], ['VIR SAS MEDICAL ESTHETIC', 2000]].map(([l, m]) => L.categoriser(l, m, {})),
-  ['redev_cmep', 'redev_cmep', 'redev_rm', 'rem_cb', 'rem_chq', 'loa', 'consommables', 'vir_pat', 'virement']);
+  ['REMISE CHEQUES 0012', 440], ['PRLV SEPA GRENKE LOCATION', -1200], ['PRLV SEPA SERIDERM', -300], ['VIR DUPONT MARIE', 250], ['VIR SAS MEDICAL ESTHETIC', 2000],
+  ['CB00332 0002 7364355', 95], ['COM0332 0002 7364355', -0.26], ['FACT SGT26005311389169', -57.7], ['VIR DE COMPTE MANDATAIRES', 2000], ['VIR INST ACOMPTE SOLDE REDEVANC VG60681C1U5UJB01', -5000],
+  ['PRLV SEPA SA CREDIT MUTUEL LEAS SA CREDIT MUTUEL LEASING CIC', -1929.46], ['PRLV SEPA YOUPRICE-YOU PRICE', -9.99], ['PAIEMENT CB 2411 PARIS2441535/ AMAZON PAYMENTS CARTE 8574', 66.14]].map(([l, m]) => L.categoriser(l, m, {})),
+  ['redev_cmep', 'redev_cmep', 'redev_rm', 'rem_cb', 'rem_chq', 'loa', 'consommables', 'vir_pat', 'virement', 'rem_cb', 'banque', 'banque', 'virement', 'redev_cmep', 'loa', 'perso_dep', 'remb_rec']);
 {
   const lignes = [['N°', 'Intitulé', 'Date factures', 'Civilité', 'Nom patient', 'Prénom patient', 'Date de naissance', 'Email du patient', 'Acte', 'Catégorie', 'Praticien facture', 'Opérateur', 'Centre', 'Montant TTC', 'Montant HT', 'TVA', 'Montant encaissé', 'Remise TTC', 'Modes de paiement', 'Montant restant dû', 'Note'],
     ['F/02115', '', '13/06/2026', 'Madame', 'Goulin', 'Christiane', '', '', 'Time Correction', 'Laser thulium fractionné', 'Stéphanie Beaujouan', '', '', '210,00€', '175,00€', '35,00€', '210,00€', '', 'CB: 210.00€', '0.00€', ''],

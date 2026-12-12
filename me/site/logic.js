@@ -50,17 +50,22 @@
   // Mots repérés dans les libellés bancaires et les factures
   // Règles propres à la SAS Médical Esthetic : vérifiées avant toutes les autres
   const REGLES_SOCIETE_REC = [
+    ['remb_rec', ['AMAZON', 'PAIEMENT CB']],
     ['rem_cb', ['REMISE CB', 'REM CB', 'REMISE CARTE', 'REMISE CARTES', 'REMISE TPE', 'TELECOLLECTE', 'TELECOLLECTE CB', 'SUMUP', 'STRIPE', 'PAYPLUG', 'LYRA', 'SYSTEMPAY']],
     ['rem_chq', ['REMISE CHEQUE', 'REMISE CHEQUES', 'REM CHEQUE', 'REM CHEQUES', 'REM CHQ', 'REM CHQS', 'REMISE CHQ', 'REMISE CHQS', 'REMISE DE CHEQUE', 'REMISE DE CHEQUES', 'DEPOT CHEQUE', 'DEPOT CHEQUES', 'VERSEMENT CHEQUE', 'VERSEMENT CHEQUES']],
-    ['especes', ['VERSEMENT ESPECES', 'VERST ESPECES', 'DEPOT ESPECES', 'ESPECES']],
+    ['especes', ['VERSEMENT ESPECES', 'VERST ESPECES', 'DEPOT ESPECES', 'ESPECES', 'VRST']],
+    ['virement', ['COMPTE MANDATAIRES', 'TRANSFERT DE COMPTE', 'VIR DE COMPTE']],
   ];
   const REGLES_SOCIETE_DEP = [
     ['redev_rm', ['MEBROUK', 'RAHMA', 'RHAMA']],
-    ['redev_cmep', ['GROUPE CMEP', 'GR CMEP', 'GROUPE CM', 'CMEP', 'REDEVANCE SELARL', 'REDEVANCE SELAR', 'AVANCE REDEVANCE', 'SOLDE REDEVANCE', 'REDEVANCE']],
+    ['redev_cmep', ['GROUPE CMEP', 'GR CMEP', 'GROUPE CM', 'CMEP', 'REDEVANCE SELARL', 'REDEVANCE SELAR', 'AVANCE REDEVANCE', 'SOLDE REDEVANCE', 'REDEVANCE', 'REDEVANC', 'REDEV']],
+    ['virement', ['COMPTE MANDATAIRES', 'TRANSFERT DE COMPTE', 'VIR DE COMPTE']],
+    ['perso_dep', ['YOUPRICE', 'YOU PRICE']],
+    ['banque', ['FACT SGT', 'INTERETS FRAIS']],
     ['loa', ['CREDIT BAIL', 'CREDIT-BAIL', 'CREDITBAIL', 'LOA', 'LEASING', 'LEASE', 'LOCATION FINANCIERE', 'GRENKE', 'LOCAM', 'LEASECOM', 'FRANFINANCE', 'CM CIC LEASING', 'CIC LEASING', 'NATIXIS LEASE', 'SOGELEASE', 'DE LAGE LANDEN', 'DLL', 'BNP PARIBAS LEASE', 'CAPITAL EQUIPEMENT', 'LIXXBAIL', 'CREDIPAR', 'KILOUTOU']],
-    ['consommables', ['SERIDERM', 'LUTRONIC', 'AMPOULE', 'AMPOULES', 'CONSOMMABLE', 'CONSOMMABLES', 'SKINCEUTICALS', 'DERMACEUTIC', 'FILORGA', 'TEOXANE', 'GALDERMA', 'ALLERGAN', 'BIOGENA', 'INNOAESTHETICS']],
+    ['consommables', ['SERIDERM', 'LUTRONIC', 'PHARMACIE', 'LA ROCHE POSAY', 'ROCHE POSAY', 'AVENE', 'BIODERMA', 'URIAGE', 'AMPOULE', 'AMPOULES', 'CONSOMMABLE', 'CONSOMMABLES', 'SKINCEUTICALS', 'DERMACEUTIC', 'FILORGA', 'TEOXANE', 'GALDERMA', 'ALLERGAN', 'BIOGENA', 'INNOAESTHETICS']],
     ['maintenance', ['MAINTENANCE', 'SAV', 'REPARATION', 'CONTRAT D ENTRETIEN']],
-    ['communication', ['GENCONTACT', 'VISTAPRINT', 'GOOGLE ADS', 'META ADS', 'FACEBK', 'FACEBOOK', 'INSTAGRAM', 'PAGESJAUNES', 'SOLOCAL', 'CANVA', 'WIX', 'SQUARESPACE']],
+    ['communication', ['GOOGLE IRELAND', 'GOOGLE ADS', 'GENCONTACT', 'VISTAPRINT', 'GOOGLE ADS', 'META ADS', 'FACEBK', 'FACEBOOK', 'INSTAGRAM', 'PAGESJAUNES', 'SOLOCAL', 'CANVA', 'WIX', 'SQUARESPACE']],
     ['secretariat', ['TELODOC', 'SECRETARIAT', 'CALLIBRI', 'MEDIFIRST', 'ALLODOC', 'TELESECRETARIAT', 'TELE SECRETARIAT']],
     ['info', ['AMESLA', 'DASHLANE']],
   ];
@@ -76,6 +81,11 @@
   /** Catégorie donnée par les règles de la société seulement (sert aussi à reclasser l'existant). */
   function categorieSociete(libelle, montant) {
     if (virementSelarl(libelle)) return 'virement';
+    // CIC : « CB00332 0002 7364355 » = remise carte du TPE, « COM0332 0002 7364355 » = sa commission
+    const brut = sansAccents(String(libelle || '')).toUpperCase().trim();
+    if (/^CB\d{4,}/.test(brut)) return montant > 0 ? 'rem_cb' : 'banque';
+    if (/^COM\d{3,}/.test(brut)) return 'banque';
+    if (/^FACT SGT/.test(brut)) return 'banque';   // facture de frais du CIC
     const L = mots(libelle);
     for (const [cat, liste] of (montant > 0 ? REGLES_SOCIETE_REC : REGLES_SOCIETE_DEP)) {
       for (const m of liste) if (L.includes(motsRegle(m))) return cat;
