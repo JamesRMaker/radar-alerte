@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ME Gestion</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="haut">
+  <div class="titre">
+    <div id="nomSociete">SAS Médical Esthetic</div>
+    <select id="choixExercice" aria-label="Exercice"></select>
+  </div>
+  <button id="btnReglages" class="rond" aria-label="Réglages">⚙️</button>
+</header>
+
+<main id="vue"></main>
+
+<nav id="onglets">
+  <button data-v="accueil" class="actif"><span>📊</span>Accueil</button>
+  <button data-v="operations"><span>💶</span>Opérations</button>
+  <button data-v="ventes"><span>🧾</span>Ventes</button>
+  <button data-v="redevances"><span>🤝</span>Redevances</button>
+  <button data-v="lasers"><span>🔆</span>Lasers</button>
+  <button data-v="documents"><span>🗂️</span>Docs</button>
+</nav>
+
+<div id="voile" hidden></div>
+<section id="feuille" hidden></section>
+<div id="lecture" hidden><div class="spin"></div><div id="lectureTexte">Lecture de la facture…</div></div>
+<div id="bulle" hidden></div>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

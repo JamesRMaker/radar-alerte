@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un éclat de laser : étoile à quatre branches et deux petites étincelles -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#D4A373"
+        android:pathData="M54,28 C56,44 60,50 76,54 C60,58 56,64 54,80 C52,64 48,58 32,54 C48,50 52,44 54,28z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M74,32 C75,37 76,38 81,39 C76,40 75,41 74,46 C73,41 72,40 67,39 C72,38 73,37 74,32z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M36,66 C37,70 38,71 42,72 C38,73 37,74 36,78 C35,74 34,73 30,72 C34,71 35,70 36,66z" />
+</vector>
