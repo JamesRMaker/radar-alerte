@@ -271,6 +271,7 @@ eq('facture manquante', L.rapprocherFree([{ id: 'o', date: '2026-10-12', label: 
   par.r = { id: 'r', fac: { vendor: 'Free Mobile', recap: true, amount: 31.98 } };
   const op5 = { date: '2026-10-06', label: 'PRLV SEPA FREE MOBILE FM-16076389', amount: -31.98, docs: ['r', 'f0', 'f1', 'f2', 'f3'] };
   eq('Free : 3 justificatifs, le reste retiré', L.nettoyerFree([op4, op5], par, g).map(x => [x.garde.length, x.retires.sort().join(',')]), [[3, 'f6'], [3, 'f3,r']]);
+  eq('récapitulatif Free repéré', [L.estRecapFree({ fac: { vendor: 'Free Mobile', recap: true } }), L.estRecapFree({ fac: { vendor: 'Free Mobile' }, text: 'mobile.free.fr RÉCAPITULATIF No 2570084675' }), L.estRecapFree({ fac: { vendor: 'Free Mobile', ligne: '0782414682' }, text: 'mobile.free.fr Ligne : 07 82 41 46 82' })], [true, true, false]);
   eq('jamais une facture de ligne seule', L.affecter([{ date: '2026-10-06', label: 'PRLV FREE MOBILE', amount: -19.99, docs: [] }], [docs[0]]).length, 0);
 }
 const dansGroupe = new Set(L.GROUPES_DEP.flatMap(g => g.cats));

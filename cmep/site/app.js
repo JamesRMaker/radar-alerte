@@ -43,7 +43,10 @@
     corrigerNomsParMontant();
     rangerImpots();
     refaireFree();
+    const nr = supprimerRecapsFree();
     const vf = verifierFree();
+    if (nr) setTimeout(() => bulle(nr + ' récapitulatif' + (nr > 1 ? 's' : '') + ' Free supprimé' + (nr > 1 ? 's' : '') + ' : seules les factures de chaque ligne restent', 5000), 1200);
+    if (nr && !vf.defaits) enregistrer();
     if (vf.defaits) { enregistrer(); setTimeout(() => bulle('Free Mobile : ' + vf.defaits + ' prélèvement' + (vf.defaits > 1 ? 's' : '') + ' corrigé' + (vf.defaits > 1 ? 's' : '') + ' (3 factures du même compte)', 5000), 2500); }
     const nn = nommerAssurances();
     if (nn) enregistrer();
@@ -1150,6 +1153,7 @@
       return;
     }
     const fac = L.lireFacture(texte, auj());
+    if (L.estRecapFree({ fac, text: texte })) { if (A) A.supprimerDocument(info.file); lot.recaps = (lot.recaps || 0) + 1; return; }
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 20000), fac, dossier: lot.dossier, lot: info.zip || '' };
     D.docs.push(d);
     if (comptesAnnuels(d, info)) { if (d.comptes) lot.comptes = (lot.comptes || 0) + 1; enregistrer(); return; }
@@ -1189,6 +1193,7 @@
       <p>🧾 <b>${ids.length}</b> facture${ids.length > 1 ? 's' : ''} ajoutée${ids.length > 1 ? 's' : ''} dans Documents → Factures.</p>
       ${r.lies ? `<p>📎 ${r.lies} rattachée${r.lies > 1 ? 's' : ''} automatiquement à ${r.lies > 1 ? 'leur' : 'sa'} ligne de relevé.</p>` : ''}
       ${r.doublons ? `<p>${r.doublons} déjà présente${r.doublons > 1 ? 's' : ''}, ignorée${r.doublons > 1 ? 's' : ''}.</p>` : ''}
+      ${r.recaps ? `<p>${r.recaps} récapitulatif${r.recaps > 1 ? 's' : ''} Free non gardé${r.recaps > 1 ? 's' : ''} (seules les factures de chaque ligne comptent).</p>` : ''}
       ${r.comptes ? `<p>📈 ${r.comptes} comptes annuels repris : voir « Évolution sur plusieurs années » sur l'accueil.</p>` : ''}</div>
       ${ids.length ? `<p><b>Ces factures viennent-elles de Dext ?</b> Si oui, elles ne seront pas renvoyées au cabinet.</p>
       <div class="rangee"><button class="btn or" id="lDext">Oui, déjà sur Dext</button><button class="btn clair" id="lPas">Non</button></div>` : '<button class="btn plein" data-fermer>OK</button>'}`, f => {
@@ -1219,6 +1224,12 @@
     if (info.lot) return onDocumentLot(info);
     $('#lecture').hidden = true;
     const fac = L.lireFacture(info.text, auj());
+    if (L.estRecapFree({ fac, text: info.text || '' })) {
+      if (A) A.supprimerDocument(info.file);
+      opPourDoc = null; pile.length = 0; fermer();
+      bulle('Récapitulatif Free non gardé : importez les factures de chaque ligne', 4500);
+      return;
+    }
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 20000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
     D.docs.push(d);
     if (comptesAnnuels(d, info)) {
@@ -1270,6 +1281,16 @@
    * Free Mobile : chaque prélèvement garde une facture par ligne d'un même compte (3 factures, somme = montant).
    * Les documents Free en trop ou mal assortis sont retirés, puis les prélèvements libres sont rapprochés de nouveau.
    */
+  /** Récapitulatifs Free supprimés (justificatifs et fichiers) : seules les factures de chaque ligne restent. */
+  function supprimerRecapsFree() {
+    const recaps = D.docs.filter(d => L.estRecapFree(d));
+    if (!recaps.length) return 0;
+    const ids = new Set(recaps.map(d => d.id));
+    D.ops.forEach(o => { if (o.docs && o.docs.some(i => ids.has(i))) { o.docs = o.docs.filter(i => !ids.has(i)); delete o.manque; delete o.manqueLignes; } });
+    D.docs = D.docs.filter(d => !ids.has(d.id));
+    recaps.forEach(d => { if (A && d.file) A.supprimerDocument(d.file); });
+    return recaps.length;
+  }
   function verifierFree(factures) {
     factures = factures || D.docs.filter(d => dossierDe(d) === 'facture');
     const grFree = L.groupesFree(factures);
@@ -1295,6 +1316,7 @@
     return { defaits, groupes, factures: nf };
   }
   function rapprocherTout() {
+    supprimerRecapsFree();
     const factures = D.docs.filter(d => dossierDe(d) === 'facture');
     // fournisseur et numéro relus dans le texte déjà stocké (factures importées avant la version 27)
     factures.forEach(d => {

@@ -796,6 +796,16 @@
   /** Document Free (facture de ligne, récapitulatif, facture mal lue de Free Mobile). */
   const estDocFree = d => !!(d && d.fac && (/^Free/.test(d.fac.vendor || '') || d.fac.recap && /FREE/.test(sansAccents(d.text || '').toUpperCase())
     || /MOBILE\.FREE\.FR|FREE MOBILE/.test(sansAccents(d.text || '').toUpperCase())));
+  /** Récapitulatif multilignes Free (à ne pas garder : seules les factures de chaque ligne comptent). */
+  function estRecapFree(d) {
+    if (!d || !d.fac) return false;
+    const t = sansAccents(d.text || '').toUpperCase();
+    const free = /^Free/.test(d.fac.vendor || '') || /MOBILE\.FREE\.FR|FREE MOBILE/.test(t);
+    if (!free) return false;
+    if (d.fac.recap || /RECAPITULATIF|MULTILIGNE/.test(t)) return true;
+    const nums = new Set((t.match(/\b0[67](?:\s?\d\d){4}\b/g) || []).map(x => x.replace(/\D/g, '')));
+    return nums.size >= 3;
+  }
   /**
    * Un prélèvement Free Mobile ne garde que ses factures de ligne (une par ligne d'un même compte, somme = montant) :
    * 3 justificatifs. Tout autre document Free en trop (4e facture, autre mois, autre compte, récapitulatif, doublon)
@@ -1533,7 +1543,7 @@
 
   const API = {
     GROUPES_DEP, parGroupes, suiviPrelevements, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
-    categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
+    categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, estRecapFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
