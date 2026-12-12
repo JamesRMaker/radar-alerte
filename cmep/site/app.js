@@ -225,7 +225,7 @@
     enregistrer();
     if (n) setTimeout(() => bulle(n + ' ligne' + (n > 1 ? 's' : '') + " d'IS rangée" + (n > 1 ? 's' : '') + ' dans « Impôt sur les sociétés »', 4500), 2000);
   }
-  /** v19 : prélèvements Free Mobile refaits (3 factures du même compte, lignes 07 66 45 76 88, 06 77 70 79 84, 07 49 32 32 78 ensemble). */
+  /** v19 : prélèvements Free Mobile refaits (3 factures du même compte, lignes 07 66 45 77 88, 06 77 70 79 84, 07 49 32 32 78 ensemble). */
   function refaireFree() {
     if ((D.version || 1) >= 19) return;
     D.version = 19;

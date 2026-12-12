@@ -759,8 +759,7 @@
 
   // ------------------------------------------------------------------ Free Mobile : 3 factures par prélèvement
   /** Lignes Free Mobile prélevées ensemble (indiqué par l'utilisateur) : chaque prélèvement = ces 3 factures. */
-  // (07 66 45 76 88 donné par l'utilisateur ; 07 66 45 77 88 vu dans d'anciennes factures : on garde les deux, seules les lignes présentes comptent)
-  const GROUPES_FREE = [['0766457688', '0766457788', '0677707984', '0749323278']];
+  const GROUPES_FREE = [['0766457788', '0677707984', '0749323278']];
   const estFactureLigneFree = d => d.fac && d.fac.vendor === 'Free Mobile' && !d.fac.recap && d.fac.ligne;
   /**
    * Groupe (compte) de chaque ligne Free Mobile : le trio connu forme un groupe, les autres lignes l'autre compte.

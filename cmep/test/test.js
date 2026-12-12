@@ -257,9 +257,9 @@ eq('facture couverte par le récapitulatif', L.couvertes([{ op: { id: 'p' }, d: 
 eq('facture manquante', L.rapprocherFree([{ id: 'o', date: '2026-10-12', label: 'Prlv Free Mobile ++FM-222222-2', amount: -47.99, docs: [] }], [fl('x', '0782414682', '2026-10-08', 16.01), fl('y', '0782607033', '2026-09-29', 15.99), fl('z', '0782903819', '2026-10-13', 15.99)],
   { '0782414682': '222222', '0782607033': '222222', '0782903819': '222222' }).map(g => [g.ids.join(''), g.manque, g.lignes.join()]), [['xy', 15.99, '0782903819']]);
 {
-  // trio 07 66 45 76 88 / 06 77 70 79 84 / 07 49 32 32 78 : toujours ensemble, jamais mélangé avec l'autre compte
+  // trio 07 66 45 77 88 / 06 77 70 79 84 / 07 49 32 32 78 : toujours ensemble, jamais mélangé avec l'autre compte
   let n = 0; const inv = (ligne, date, amount) => ({ id: 'f' + (n++), fac: { vendor: 'Free Mobile', ligne, date, amount } });
-  const A = ['0766457688', '0677707984', '0749323278'], B = ['0782414682', '0782607033', '0782903819'], docs = [];
+  const A = ['0766457788', '0677707984', '0749323278'], B = ['0782414682', '0782607033', '0782903819'], docs = [];
   ['2026-10-02', '2026-11-02'].forEach(dt => { A.forEach((l, i) => docs.push(inv(l, dt, [19.99, 9.99, 2][i]))); B.forEach((l, i) => docs.push(inv(l, dt, [15.99, 12, 5][i]))); });
   const ops = ['2026-10-06', '2026-11-06'].flatMap(dt => [{ date: dt, label: 'PRLV SEPA FREE MOBILE FM-16076389', amount: -31.98, docs: [] }, { date: dt, label: 'PRLV SEPA FREE MOBILE FM-14065325', amount: -32.99, docs: [] }]);
   const g = L.groupesFree(docs);
