@@ -43,6 +43,8 @@
     corrigerNomsParMontant();
     rangerImpots();
     refaireFree();
+    const vf = verifierFree();
+    if (vf.defaits) { enregistrer(); setTimeout(() => bulle('Free Mobile : ' + vf.defaits + ' prélèvement' + (vf.defaits > 1 ? 's' : '') + ' corrigé' + (vf.defaits > 1 ? 's' : '') + ' (3 factures du même compte)', 5000), 2500); }
     const nn = nommerAssurances();
     if (nn) enregistrer();
   }
@@ -227,8 +229,8 @@
   }
   /** v19 : prélèvements Free Mobile refaits (3 factures du même compte, lignes 07 66 45 77 88, 06 77 70 79 84, 07 49 32 32 78 ensemble). */
   function refaireFree() {
-    if ((D.version || 1) >= 19) return;
-    D.version = 19;
+    if ((D.version || 1) >= 20) return;
+    D.version = 20;
     const r = rapprocherTout();
     if (r.freeDefaits || r.groupes) setTimeout(() => bulle('Free Mobile : ' + resumeRappro(r), 6000), 2500);
   }
@@ -1264,6 +1266,34 @@
    * Rattache les factures libres aux prélèvements : une facture = un prélèvement quand il n'y a qu'un candidat,
    * puis plusieurs factures du même fournisseur = un prélèvement (Free, HelloDoc…).
    */
+  /**
+   * Free Mobile : chaque prélèvement garde une facture par ligne d'un même compte (3 factures, somme = montant).
+   * Les documents Free en trop ou mal assortis sont retirés, puis les prélèvements libres sont rapprochés de nouveau.
+   */
+  function verifierFree(factures) {
+    factures = factures || D.docs.filter(d => dossierDe(d) === 'facture');
+    const grFree = L.groupesFree(factures);
+    const parId = {}; factures.forEach(d => { parId[d.id] = d; });
+    let defaits = 0, groupes = 0, nf = 0;
+    L.nettoyerFree(D.ops, parId, grFree).forEach(x => {
+      x.op.docs = x.op.docs.filter(id => !x.retires.includes(id));
+      if (!x.garde.length) { delete x.op.manque; delete x.op.manqueLignes; }
+      defaits++;
+    });
+    // une facture de ligne Free rattachée à un prélèvement qui n'est pas Free (même montant par hasard)
+    D.ops.forEach(o => {
+      if (!o.docs || !o.docs.length || /FREE|\bFM\b/.test(L.sansAccents(o.label).toUpperCase().replace(/[^A-Z0-9]+/g, ' '))) return;
+      const avant = o.docs.length;
+      o.docs = o.docs.filter(id => !(parId[id] && parId[id].fac && parId[id].fac.vendor === 'Free Mobile' && !parId[id].fac.recap && parId[id].fac.ligne));
+      if (o.docs.length !== avant) defaits++;
+    });
+    const libres = factures.filter(d => !opDuDoc(d.id) && !d.doublonDe && d.fac && d.fac.amount);
+    L.rapprocherFree(D.ops, libres, grFree).forEach(g => {
+      g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; nf += g.ids.length;
+      if (g.manque) { g.op.manque = g.manque; g.op.manqueLignes = g.lignes; } else { delete g.op.manque; delete g.op.manqueLignes; }
+    });
+    return { defaits, groupes, factures: nf };
+  }
   function rapprocherTout() {
     const factures = D.docs.filter(d => dossierDe(d) === 'facture');
     // fournisseur et numéro relus dans le texte déjà stocké (factures importées avant la version 27)
@@ -1277,31 +1307,13 @@
     // même facture importée deux fois : on n'en garde qu'une à rattacher
     const dbl = L.doublons(factures, d => !!opDuDoc(d.id));
     factures.forEach(d => { if (dbl[d.id]) d.doublonDe = dbl[d.id]; else delete d.doublonDe; });
-    // Free Mobile : chaque prélèvement = une facture par ligne d'un même compte (3 factures) ; les mauvais rapprochements sont défaits
-    const grFree = L.groupesFree(factures);
-    const parId = {}; factures.forEach(d => { parId[d.id] = d; });
-    const malFree = L.freeMalRapproches(D.ops, parId, grFree);
-    malFree.forEach(o => {
-      o.docs = o.docs.filter(id => !(parId[id] && parId[id].fac && parId[id].fac.vendor === 'Free Mobile' && !parId[id].fac.recap && parId[id].fac.ligne));
-      delete o.manque; delete o.manqueLignes;
-    });
-    // une facture de ligne Free rattachée seule à un autre prélèvement (même montant par hasard) est aussi reprise
-    D.ops.forEach(o => {
-      if (!o.docs || !o.docs.length || /FREE|\bFM\b/.test(L.sansAccents(o.label).toUpperCase().replace(/[^A-Z0-9]+/g, ' '))) return;
-      const avant = o.docs.length;
-      o.docs = o.docs.filter(id => !(parId[id] && parId[id].fac && parId[id].fac.vendor === 'Free Mobile' && !parId[id].fac.recap && parId[id].fac.ligne));
-      if (o.docs.length !== avant) malFree.push(o);
-    });
+    const free = verifierFree(factures);
     const libresF = () => factures.filter(d => !opDuDoc(d.id) && !d.doublonDe && d.fac && d.fac.amount);
     let seuls = 0, groupes = 0, factures2 = 0;
     L.affecter(D.ops, libresF()).forEach(p => { p.op.docs = (p.op.docs || []).concat(p.id); seuls++; });
     // factures listées dans un récapitulatif (Free multilignes) déjà rattaché : même prélèvement
     const rattaches = factures.filter(d => d.fac && d.fac.recap).map(d => ({ d, op: opDuDoc(d.id) })).filter(x => x.op);
     L.couvertes(rattaches, libresF()).forEach(p => { p.op.docs.push(p.id); seuls++; });
-    L.rapprocherFree(D.ops, libresF(), grFree).forEach(g => {
-      g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures2 += g.ids.length;
-      if (g.manque) { g.op.manque = g.manque; g.op.manqueLignes = g.lignes; } else { delete g.op.manque; delete g.op.manqueLignes; }
-    });
     L.correspondancesGroupe(D.ops, libresF(), L.comptesLignes(factures)).forEach(g => {
       g.op.docs = (g.op.docs || []).concat(g.ids); groupes++; factures2 += g.ids.length;
     });
@@ -1311,7 +1323,7 @@
       groupes++; factures2 += g.ids.length;
     });
     enregistrer();
-    return { seuls, groupes, factures: factures2, doublons: Object.keys(dbl).length, freeDefaits: malFree.length };
+    return { seuls, groupes: groupes + free.groupes, factures: factures2 + free.factures, doublons: Object.keys(dbl).length, freeDefaits: free.defaits };
   }
   const resumeRappro = r => (!r.seuls && !r.groupes ? 'Aucune nouvelle correspondance trouvée' : [r.seuls ? `${r.seuls} facture${r.seuls > 1 ? 's' : ''} rattachée${r.seuls > 1 ? 's' : ''}` : '', r.groupes ? `${r.groupes} prélèvement${r.groupes > 1 ? 's' : ''} regroupant ${r.factures} factures` : ''].filter(Boolean).join(' · ')) + (r.doublons ? ` · ${r.doublons} doublon${r.doublons > 1 ? 's' : ''} mis de côté` : '') + (r.freeDefaits ? ` · ${r.freeDefaits} prélèvement${r.freeDefaits > 1 ? 's' : ''} Free refait${r.freeDefaits > 1 ? 's' : ''} (3 factures du même compte)` : '');
 

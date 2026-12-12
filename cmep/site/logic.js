@@ -793,6 +793,48 @@
       return !(o.manque > 0) || Math.abs(somme + o.manque - Math.abs(o.amount)) > 0.05;   // groupe partiel déclaré
     });
   }
+  /** Document Free (facture de ligne, récapitulatif, facture mal lue de Free Mobile). */
+  const estDocFree = d => !!(d && d.fac && (/^Free/.test(d.fac.vendor || '') || d.fac.recap && /FREE/.test(sansAccents(d.text || '').toUpperCase())
+    || /MOBILE\.FREE\.FR|FREE MOBILE/.test(sansAccents(d.text || '').toUpperCase())));
+  /**
+   * Un prélèvement Free Mobile ne garde que ses factures de ligne (une par ligne d'un même compte, somme = montant) :
+   * 3 justificatifs. Tout autre document Free en trop (4e facture, autre mois, autre compte, récapitulatif, doublon)
+   * est retiré, et si les factures ne vont pas ensemble, elles sont toutes retirées pour être rapprochées de nouveau.
+   * Renvoie [{ op, retires: [ids], garde: [ids] }].
+   */
+  function nettoyerFree(ops, docsParId, groupes) {
+    const out = [];
+    ops.filter(o => estPrelevementFree(o) && (o.docs || []).length).forEach(o => {
+      const free = o.docs.filter(id => estDocFree(docsParId[id]));
+      if (!free.length) return;
+      const lignesF = free.filter(id => estFactureLigneFree(docsParId[id]));
+      const cible = Math.abs(o.amount);
+      let garde = null;
+      // meilleur sous-ensemble : un même compte, une facture par ligne, somme = montant prélevé
+      const essai = (i, choix, somme) => {
+        if (garde) return;
+        if (choix.length >= 2 && Math.abs(somme - cible) < 0.05) { garde = choix.slice(); return; }
+        for (let k = i; k < lignesF.length; k++) {
+          const d = docsParId[lignesF[k]];
+          if (choix.some(id => docsParId[id].fac.ligne === d.fac.ligne)) continue;
+          if (choix.length && groupes[docsParId[choix[0]].fac.ligne] !== groupes[d.fac.ligne]) continue;
+          if (somme + d.fac.amount > cible + 0.05) continue;
+          choix.push(lignesF[k]); essai(k + 1, choix, somme + d.fac.amount); choix.pop();
+        }
+      };
+      essai(0, [], 0);
+      if (!garde && o.manque > 0) {   // groupe partiel déclaré (une facture de ligne manque)
+        const g = new Set(lignesF.map(id => groupes[docsParId[id].fac.ligne]));
+        const somme = lignesF.reduce((s, id) => s + docsParId[id].fac.amount, 0);
+        if (g.size === 1 && new Set(lignesF.map(id => docsParId[id].fac.ligne)).size === lignesF.length && Math.abs(somme + o.manque - cible) < 0.05) garde = lignesF;
+      }
+      garde = garde || [];
+      const retires = free.filter(id => !garde.includes(id));
+      if (retires.length) out.push({ op: o, retires, garde });
+    });
+    return out;
+  }
+
   /**
    * Rattache à chaque prélèvement Free Mobile les factures d'un même compte (une par ligne) émises dans les 40 jours
    * avant, dont la somme fait le montant. Sinon, si un seul compte a des factures qui ne suffisent pas, groupe partiel.
@@ -837,7 +879,7 @@
 
   function correspondancesGroupe(ops, docs, comptes) {
     comptes = comptes || comptesLignes(docs);
-    const libres = docs.filter(d => d.fac && d.fac.amount > 0 && d.fac.date && d.fac.vendor && !d.fac.recap && !estFactureLigneFree(d));
+    const libres = docs.filter(d => d.fac && d.fac.amount > 0 && d.fac.date && d.fac.vendor && !d.fac.recap && !estDocFree(d));
     const pris = new Set(), out = [];
     const jour = s => Date.parse(s) / 864e5;
     ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).sort((a, b) => a.date < b.date ? -1 : 1).forEach(o => {
@@ -899,11 +941,11 @@
     const libres = ops.filter(o => o.amount < 0 && !(o.docs && o.docs.length)).map(o => ({ o, l: net(o.label), j: jour(o.date) }));
     const paires = [];
     docs.filter(d => d.fac && d.fac.amount > 0).forEach(d => {
-      const ligneFree = estFactureLigneFree(d);   // une facture de ligne Free n'est jamais seule sur un prélèvement Free
+      const docFree = estDocFree(d);   // les prélèvements Free Mobile sont rapprochés à part (3 factures de ligne)
       const num = d.fac.numero && d.fac.numero.replace(/[^A-Z0-9]/g, '');
       const jd = d.fac.date ? jour(d.fac.date) : null;
       libres.forEach(x => {
-        if (ligneFree && estPrelevementFree(x.o)) return;
+        if (docFree && estPrelevementFree(x.o)) return;
         const memeMontant = Math.abs(Math.abs(x.o.amount) - d.fac.amount) < 0.015;
         const parNumero = num && num.length >= 6 && x.l.includes(' ' + num + ' ');
         if (parNumero && Math.abs(Math.abs(x.o.amount) - d.fac.amount) < Math.max(1, d.fac.amount * 0.02)) { paires.push({ x, d, s: -1000 }); return; }
@@ -1470,7 +1512,7 @@
 
   const API = {
     GROUPES_DEP, parGroupes, suiviPrelevements, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
-    categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
+    categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,

@@ -267,6 +267,10 @@ eq('facture manquante', L.rapprocherFree([{ id: 'o', date: '2026-10-12', label: 
     [A.slice().sort().join(','), B.slice().sort().join(','), A.slice().sort().join(','), B.slice().sort().join(',')]);
   const par = {}; docs.forEach(d => { par[d.id] = d; });
   eq('Free mélangé = à refaire', L.freeMalRapproches([{ date: '2026-10-06', label: 'PRLV SEPA FREE MOBILE FM-16076389', amount: -31.98, docs: ['f0', 'f4', 'f5'] }, { date: '2026-10-06', label: 'PRLV SEPA FREE MOBILE', amount: -31.98, docs: ['f0', 'f1', 'f2'] }], par, g).length, 1);
+  const op4 = { date: '2026-10-06', label: 'PRLV SEPA FREE MOBILE FM-16076389', amount: -31.98, docs: ['f0', 'f1', 'f2', 'f6'] };
+  par.r = { id: 'r', fac: { vendor: 'Free Mobile', recap: true, amount: 31.98 } };
+  const op5 = { date: '2026-10-06', label: 'PRLV SEPA FREE MOBILE FM-16076389', amount: -31.98, docs: ['r', 'f0', 'f1', 'f2', 'f3'] };
+  eq('Free : 3 justificatifs, le reste retiré', L.nettoyerFree([op4, op5], par, g).map(x => [x.garde.length, x.retires.sort().join(',')]), [[3, 'f6'], [3, 'f3,r']]);
   eq('jamais une facture de ligne seule', L.affecter([{ date: '2026-10-06', label: 'PRLV FREE MOBILE', amount: -19.99, docs: [] }], [docs[0]]).length, 0);
 }
 const dansGroupe = new Set(L.GROUPES_DEP.flatMap(g => g.cats));
