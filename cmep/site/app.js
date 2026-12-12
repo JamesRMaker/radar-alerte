@@ -50,6 +50,18 @@
     if (vf.defaits) { enregistrer(); setTimeout(() => bulle('Free Mobile : ' + vf.defaits + ' prélèvement' + (vf.defaits > 1 ? 's' : '') + ' corrigé' + (vf.defaits > 1 ? 's' : '') + ' (3 factures du même compte)', 5000), 2500); }
     const nn = nommerAssurances();
     if (nn) enregistrer();
+    rangerRCM();
+  }
+  /** Prélèvements DGFIP « RCM » (2777) : impôt retenu sur les dividendes → rangés dans Dividendes (vérifié à chaque ouverture). */
+  function rangerRCM() {
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel || o.cat === 'dividendes' || !L.estPrelevementDividendes(o.label, o.amount)) return;
+      o.cat = 'dividendes';
+      if (!o.nom) { o.nom = 'Prélèvement sur dividendes (2777)'; o.nomAuto = true; }
+      n++;
+    });
+    if (n) { enregistrer(); setTimeout(() => bulle(n + ' prélèvement' + (n > 1 ? 's' : '') + ' DGFIP « RCM » rangé' + (n > 1 ? 's' : '') + ' dans Dividendes (impôt retenu sur les dividendes versés)', 5000), 3000); }
   }
   /** Nouvelles catégories (Médicale Esthetic, formations, Hellodoc, mutuelles…) appliquées aux lignes déjà là. */
   function reclasserSociete() {

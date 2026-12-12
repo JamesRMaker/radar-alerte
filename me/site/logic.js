@@ -79,7 +79,16 @@
   function tresorerieRecue() { return false; }
 
   /** Catégorie donnée par les règles de la société seulement (sert aussi à reclasser l'existant). */
+  /** Prélèvement de la DGFIP « RCM » (imprimé 2777) : impôt et prélèvements sociaux retenus sur les dividendes versés aux associés.
+   *  Ce n'est pas une charge de la société : c'est une partie du dividende, reversée au Trésor pour l'associé. */
+  function estPrelevementDividendes(libelle, montant) {
+    if (montant > 0) return false;
+    const L = mots(libelle);
+    return / (RCM\d*|2777|2777D|REVENUS DE CAPITAUX MOBILIERS|PFNL|PFU) /.test(L) && !/ (TVA|CA3|3310|CFE|ISAC|ISSO|2571|2572) /.test(L);
+  }
+
   function categorieSociete(libelle, montant) {
+    if (estPrelevementDividendes(libelle, montant)) return 'dividendes';
     if (virementSelarl(libelle)) return 'virement';
     // CIC : « CB00332 0002 7364355 » = remise carte du TPE, « COM0332 0002 7364355 » = sa commission
     const brut = sansAccents(String(libelle || '')).toUpperCase().trim();
@@ -100,7 +109,7 @@
     ['mrp', ['MULTIRISQUE', 'MULTI RISQUE', 'MULTIRISQUES', 'MRP', 'MULTIRISQUE PROFESSIONNELLE']],
     ['emprunt', ['ECHEANCE PRET', 'ECH PRET', 'ECH.PRET', 'ECHEANCE CREDIT', 'REMBOURSEMENT PRET', 'REMB PRET', 'ECHEANCE EMPRUNT']],
     ['virement', ['VIREMENT INTERNE', 'VIR INTERNE', 'VIR CPTE A CPTE', 'VIREMENT DE COMPTE A COMPTE', 'COMPTE A COMPTE', 'LIVRET', 'COMPTE A TERME', 'EPARGNE', 'PLACEMENT']],
-    ['taxes', ['DGFIP', 'CFE', 'TVA', 'CVAE', 'TAXE SUR LES SALAIRES', 'TAXE SALAIRES', 'COTISATION FONCIERE', 'TAXE FONCIERE', 'IMPOTS.GOUV', 'TRESOR PUBLIC', 'FINANCES PUBLIQUES']],
+    ['taxes', ['DGFIP', 'SIE', 'SERVICE DES IMPOTS', 'SERV IMPOTS', 'CFE', 'TVA', 'CVAE', 'TAXE SUR LES SALAIRES', 'TAXE SALAIRES', 'COTISATION FONCIERE', 'TAXE FONCIERE', 'IMPOTS.GOUV', 'TRESOR PUBLIC', 'FINANCES PUBLIQUES']],
     ['loyer', ['LOYER', 'SCI ', 'FONCIA', 'NEXITY', 'CHARGES LOCATIVES', 'SYNDIC', 'CITYA', 'ORPI']],
     ['telecom', ['ORANGE', 'SFR', 'FREE MOBILE', 'FREE TELECOM', 'FREE PRO', 'FREEBOX', 'BOUYGUES', 'SOSH', 'RED BY SFR', 'B&YOU']],
     ['info', ['DOCTOLIB', 'MAIIA', 'APPLE.COM', 'MICROSOFT', 'GOOGLE', 'ADOBE', 'OVH', 'DROPBOX', 'ANTHROPIC', 'CLAUDE.AI', 'OPENAI', 'LDLC', 'INGENICO']],
@@ -1645,8 +1654,9 @@
   /** Nature d'un impôt d'après le libellé (DGFIP : « IMPOT TVA », « IMPOT ISAC », « IMPOT CFE »…), null si inconnue. */
   function nomTaxe(libelle) {
     const m = mots(libelle);
+    if (/ (RCM\d*|2777|2777D|REVENUS DE CAPITAUX MOBILIERS) /.test(m)) return 'Prélèvement sur dividendes (2777)';
     if (/ (IMPOT SUR LES SOC|IMPOT SOCIETE|ACOMPTE IS|SOLDE IS|ACPT IS|ISAC|ISSO|IMPOT IS|ACOMPTE D IS|IS ACOMPTE|IS SOLDE|2571|2572) /.test(m) || m.trim() === 'IS') return 'IS';
-    if (/ (TVA|T V A|CA3|CA12|3310|3517) /.test(m)) return 'TVA';
+    if (/ (TVA\d*|T V A|CA3|CA12|3310|3310CA3|3517|3517CA12) /.test(m)) return 'TVA';
     if (/ (CFE|C F E|COTISATION FONCIERE) /.test(m)) return 'CFE';
     if (/ (CVAE) /.test(m)) return 'CVAE';
     if (/ (TAXE SUR LES SALAIRES|TAXE SALAIRES|2502) /.test(m) || / IMPOT TS /.test(m)) return 'Taxe sur les salaires';
@@ -1745,7 +1755,7 @@
     GROUPES_DEP, parGroupes, suiviPrelevements, lireAmesla, lignesCsv, dateTableau, modesPaiement, fusionnerVentes, chiffreAffaires,
     beneficiairesDefaut, praticienDe, praticiensSansBeneficiaire, redevances, loyersMachine, echeancier, rentabilite, impotSocietes, moisAjout, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, estRecapFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
-    CATS, CAT, cle, categoriser, categorieSociete, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
