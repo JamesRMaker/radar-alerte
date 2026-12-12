@@ -222,51 +222,7 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < c.getItemCount(); i++) uris.add(c.getItemAt(i).getUri());
                 } else if (uri != null) uris.add(uri);
                 if (uris.isEmpty()) break;
-                js("App.lecture && App.lecture(true, 'Lecture du relevé…')");
-                new Thread(() -> {
-                    JSONArray liste = new JSONArray();
-                    // Les images choisies ensemble sont lues comme les pages d'un même relevé
-                    JSONArray motsImages = new JSONArray();
-                    StringBuilder nomsImages = new StringBuilder();
-                    int pages = 0;
-                    for (Uri u : uris) {
-                        String nom = store.nomDe(u);
-                        String type = getContentResolver().getType(u);
-                        try {
-                            JSONObject o = new JSONObject();
-                            o.put("nom", nom);
-                            File f = store.copierCache(u);
-                            if (Store.estPdf(f)) o.put("pdf", PdfMots.extraire(this, f));
-                            else if ((type != null && type.startsWith("image/")) || Store.estImage(f)) {
-                                Ocr.motsImage(this, f, ++pages, motsImages);
-                                if (nomsImages.length() > 0) nomsImages.append(", ");
-                                nomsImages.append(nom);
-                                f.delete();
-                                continue;
-                            }
-                            else o.put("texte", store.lireTexte(Uri.fromFile(f)));
-                            f.delete();
-                            liste.put(o);
-                        } catch (Throwable e) {
-                            try {
-                                JSONObject o = new JSONObject();
-                                o.put("nom", nom);
-                                o.put("erreur", String.valueOf(e.getMessage()));
-                                liste.put(o);
-                            } catch (Exception ignored) { }
-                        }
-                    }
-                    if (pages > 0) {
-                        try {
-                            JSONObject o = new JSONObject();
-                            o.put("nom", nomsImages.toString());
-                            o.put("pdf", motsImages.toString());
-                            o.put("image", true);
-                            liste.put(o);
-                        } catch (Exception ignored) { }
-                    }
-                    js("App.onReleves(" + liste + ")");
-                }).start();
+                importerReleves(uris);
                 break;
             }
             case REQ_SAUVER:
@@ -301,11 +257,82 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Relevés bancaires (PDF, images d'un même relevé, CSV…) : lus puis envoyés à la page. */
+    private void importerReleves(java.util.List<Uri> uris) {
+        js("App.lecture && App.lecture(true, 'Lecture du relevé…')");
+        new Thread(() -> {
+                JSONArray liste = new JSONArray();
+                // Les images choisies ensemble sont lues comme les pages d'un même relevé
+                JSONArray motsImages = new JSONArray();
+                StringBuilder nomsImages = new StringBuilder();
+                int pages = 0;
+                for (Uri u : uris) {
+                    String nom = store.nomDe(u);
+                    String type = getContentResolver().getType(u);
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("nom", nom);
+                        File f = store.copierCache(u);
+                        if (Store.estPdf(f)) o.put("pdf", PdfMots.extraire(this, f));
+                        else if ((type != null && type.startsWith("image/")) || Store.estImage(f)) {
+                            Ocr.motsImage(this, f, ++pages, motsImages);
+                            if (nomsImages.length() > 0) nomsImages.append(", ");
+                            nomsImages.append(nom);
+                            f.delete();
+                            continue;
+                        }
+                        else o.put("texte", store.lireTexte(Uri.fromFile(f)));
+                        f.delete();
+                        liste.put(o);
+                    } catch (Throwable e) {
+                        try {
+                            JSONObject o = new JSONObject();
+                            o.put("nom", nom);
+                            o.put("erreur", String.valueOf(e.getMessage()));
+                            liste.put(o);
+                        } catch (Exception ignored) { }
+                    }
+                }
+                if (pages > 0) {
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("nom", nomsImages.toString());
+                        o.put("pdf", motsImages.toString());
+                        o.put("image", true);
+                        liste.put(o);
+                    } catch (Exception ignored) { }
+                }
+                    js("App.onReleves(" + liste + ")");
+        }).start();
+    }
+
+    /**
+     * Un PDF reçu est-il un relevé de compte plutôt qu'une facture ? Nom du fichier (« Releve », « extrait de compte »)
+     * ou texte avec un solde (créditeur, débiteur, ancien, nouveau…) et des colonnes Débit / Crédit.
+     */
+    static boolean estReleve(String nom, String texte) {
+        String n = java.text.Normalizer.normalize(nom == null ? "" : nom, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toUpperCase();
+        if (n.matches(".*(RELEVE|EXTRAIT DE COMPTE|EXTRAIT_DE_COMPTE|STATEMENT).*")) return true;
+        String t = java.text.Normalizer.normalize(texte == null ? "" : texte, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toUpperCase();
+        if (t.length() > 60000) t = t.substring(0, 60000);
+        boolean solde = t.matches("(?s).*SOLDE (CREDITEUR|DEBITEUR|AU |PRECEDENT|ANCIEN|NOUVEAU|INITIAL|FINAL|EN EUROS).*") || t.matches("(?s).*(ANCIEN|NOUVEAU) SOLDE.*");
+        boolean colonnes = t.contains("DEBIT") && t.contains("CREDIT");
+        boolean releve = t.matches("(?s).*(RELEVE|EXTRAIT) (DE|DES|D)? ?(COMPTE|OPERATIONS|INFORMATIONS BANCAIRES).*") || t.contains("RELEVE ET INFORMATIONS BANCAIRES") || t.matches("(?s).*\\bIBAN\\b.*");
+        return solde && colonnes && releve;
+    }
+
     private void importerDocument(Uri uri) {
         new Thread(() -> {
             try {
                 String nom = store.nomDe(uri);
                 if (Tableur.estTableur(nom)) { importerTableur(uri, nom); return; }
+                if (nom.toLowerCase().endsWith(".csv")) { java.util.List<Uri> l = new java.util.ArrayList<>(); l.add(uri); importerReleves(l); return; }
+                if (nom.toLowerCase().endsWith(".pdf")) {
+                    File essai = store.copierCache(uri);
+                    String txt = Store.estPdf(essai) ? PdfMots.texte(this, essai) : "";
+                    essai.delete();
+                    if (estReleve(nom, txt)) { java.util.List<Uri> l = new java.util.ArrayList<>(); l.add(uri); importerReleves(l); return; }
+                }
                 if (nom.toLowerCase().endsWith(".zip") || store.estZip(uri)) { importerZip(uri, nom); return; }
                 File f = store.copierDocument(uri, nom);
                 nouveauDocument(f, nom);
@@ -431,7 +458,13 @@ public class MainActivity extends Activity {
         public void partageEntrant() {
             Intent in = partageRecu;
             partageRecu = null;
-            if (in == null || !Intent.ACTION_SEND.equals(in.getAction())) return;
+            if (in == null) return;
+            if (Intent.ACTION_SEND_MULTIPLE.equals(in.getAction())) {
+                java.util.ArrayList<Uri> l = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (l != null) for (Uri x : l) importerDocument(x);
+                return;
+            }
+            if (!Intent.ACTION_SEND.equals(in.getAction())) return;
             Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
             if (u != null) importerDocument(u);
         }
