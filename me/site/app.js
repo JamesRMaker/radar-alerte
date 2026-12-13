@@ -45,9 +45,9 @@
     rangerRCM();
     rangerRedevances();
     // soldes dus au 31/12/2025 selon le comptable (cabinet ASF, 12/03/2026), si pas déjà saisis
-    if (!D.soldes2025 && Array.isArray(D.beneficiaires)) {
+    if (!D.soldes2025 && Array.isArray(D.reglages.beneficiaires)) {
       const S = { redev_cmep: 3462.93, redev_rm: 1060.86 };
-      D.beneficiaires.forEach(b => { if (S[b.cat] && !(+b.soldeInitial) && !b.depuis) { b.soldeInitial = S[b.cat]; b.depuis = '2026-01'; } });
+      D.reglages.beneficiaires.forEach(b => { if (S[b.cat] && !(+b.soldeInitial) && !b.depuis) { b.soldeInitial = S[b.cat]; b.depuis = '2026-01'; } });
       D.soldes2025 = true; enregistrer();
     }
   }
