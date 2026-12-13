@@ -331,6 +331,21 @@
   function periode() { return L.bornes(exercice, +D.reglages.debutExercice || 1); }
   function opsExercice() { const [a, b] = periode(); return D.ops.filter(o => o.date >= a && o.date <= b); }
   /** Part de l'exercice déjà écoulée (pour projeter sur 12 mois). */
+  /** Bénéfice de l'exercice qui approche ou dépasse le plafond du taux réduit d'IS (15 % → 25 %). */
+  function alerteSeuilIS() {
+    const ops = opsExercice(), t = L.totaux(ops);
+    const somme = c => -ops.filter(o => o.cat === c).reduce((x, o) => x + o.amount, 0);
+    const base = t.resultat + somme('is') + somme('dividendes') + somme('perso_dep') + somme('selarl_reint');
+    const fp = D.reglages.fisc || {}, seuil12 = 42500, reduit = fp.tauxReduit !== false;
+    if (!reduit || !ops.length) return null;
+    const [a, b] = periode();
+    const mois = Math.max(1, Math.round((Date.parse(b) - Date.parse(a) + 864e5) / 864e5 / 30.44));
+    const seuil = Math.round(seuil12 * mois / 12);   // plafond proratisé si l'exercice ne fait pas 12 mois
+    const part = partEcoulee();
+    const projete = part > 0.05 && part < 0.97 ? base / part : base;
+    if (base < seuil * 0.85 && projete < seuil * 0.85) return null;
+    return { base, projete, seuil, depasse: base > seuil, mois };
+  }
   function partEcoulee() {
     const [a, b] = periode();
     const t = auj();
@@ -448,6 +463,8 @@
       const nM = manq.reduce((x, c) => x + c.manquants.length, 0);
       al.push(`<button class="alerte" id="aReleves"><span class="ico">🏦</span><span><b>${nM} relevé${nM > 1 ? 's' : ''} manquant${nM > 1 ? 's' : ''}</b><br><span class="petit">${manq.map(c => esc(nomCompte(c.compte)) + ' : ' + c.manquants.slice(0, 4).map(nomMois).join(', ') + (c.manquants.length > 4 ? '…' : '')).join(' · ')}</span></span></button>`);
     }
+    const sIS = alerteSeuilIS();
+    if (sIS) al.push(`<button class="alerte${sIS.depasse ? '' : ''}" id="aSeuilIS"><span class="ico">${sIS.depasse ? '🔴' : '⚠️'}</span><span><b>${sIS.depasse ? 'Bénéfice au-dessus' : 'Bénéfice proche'} du plafond de l'IS à 15 % (${eur0(sIS.seuil)})</b><br><span class="petit">Bénéfice estimé ${eur0(sIS.base)}${Math.abs(sIS.projete - sIS.base) > 1 ? `, environ ${eur0(sIS.projete)} en fin d'exercice au rythme actuel` : ''}. ${sIS.depasse ? `${eur0(sIS.base - sIS.seuil)} dépassent déjà le seuil : ils sont taxés à 25 % au lieu de 15 %.` : `Il reste ${eur0(sIS.seuil - sIS.base)} avant le seuil : au-delà, chaque euro de bénéfice est taxé à 25 % au lieu de 15 %.`} À voir avec le comptable avant la clôture.</span></span></button>`);
     const suivi = alertesPrelevements();
     if (suivi.length) {
       const nA = suivi.filter(x => x.type === 'absence').length, nH = suivi.length - nA;
@@ -505,6 +522,7 @@
     m.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => feuilleDoc(b.dataset.doc));
     m.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => aller('operations', { f: 'toutes', q: '', cle: '', cat: b.dataset.cat, nom: b.dataset.nom || '' }));
     const bs = $('#aSuivi'); if (bs) bs.onclick = feuilleSuivi;
+    const bsi = $('#aSeuilIS'); if (bsi) bsi.onclick = () => aller('fiscalite');
     const brl = $('#aReleves'); if (brl) brl.onclick = feuilleReleves;
     m.querySelectorAll('[data-go2]').forEach(b => b.onclick = () => aller(b.dataset.go2));
     m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {

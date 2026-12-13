@@ -29,7 +29,8 @@ nav#onglets { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display
   border-top: 1px solid var(--ligne); padding-bottom: env(safe-area-inset-bottom); }
 nav#onglets button { flex: 1; border: 0; background: none; padding: 7px 0 8px; font-size: 10.5px; color: var(--gris);
   display: flex; flex-direction: column; align-items: center; gap: 2px; }
-nav#onglets button span { font-size: 20px; filter: grayscale(1); opacity: .7; }
+nav#onglets button { font-size: 9.5px; letter-spacing: -.1px; }
+nav#onglets button span { font-size: 19px; filter: grayscale(1); opacity: .7; }
 nav#onglets button.actif { color: var(--bleu); font-weight: 700; }
 nav#onglets button.actif span { filter: none; opacity: 1; }
 
