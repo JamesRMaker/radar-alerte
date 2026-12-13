@@ -227,6 +227,52 @@
     });
   }
 
+  // ------------------------------------------------------------------ contrôles à l'entrée
+  const NOMS_SOCIETE = ['GROUPE CMEP', 'SELARL GROUPE', 'SELARL CMEP', '909992828', '909 992 828'];
+  const NOMS_AUTRE = ['MEDICAL ESTHETIC', 'MEDICALE ESTHETIC', 'MEDICAL ESTHETIQUE', '929447027', '929 447 027'];
+  const NOM_AUTRE = 'SAS Médical Esthetic';
+  const contientUn = (t, liste) => liste.some(n => t.includes(n));
+  /** À qui appartient ce relevé ou ce document ?
+   *  'ok' (la société), 'autre' (l'autre société), 'perso' (compte d'un particulier), 'inconnu' (aucun nom reconnu).
+   *  Pour un relevé on ne regarde que l'en-tête (le titulaire), car un virement de la société peut apparaître sur un compte personnel. */
+  function appartenance(texte, type) {
+    const tout = sansAccents(String(texte || '')).toUpperCase().replace(/\s+/g, ' ');
+    const t = type === 'releve' ? tout.slice(0, 2500) : tout;
+    const moi = contientUn(t, NOMS_SOCIETE), autre = contientUn(t, NOMS_AUTRE);
+    if (moi) return { verdict: 'ok' };
+    if (autre) return { verdict: 'autre', detail: NOM_AUTRE };
+    if (type !== 'releve') return { verdict: 'ok' };   // facture au nom du médecin : normal
+    if (/\b(M|MR|MME|MLLE|MONSIEUR|MADAME) (OU|ET) (M|MR|MME|MONSIEUR|MADAME)\b|\bLIVRET A\b|\bLDDS\b|\bCOMPTE DE DEPOT\b|\bPARTICULIERS?\b|\bCOMPTE CHEQUES\b/.test(t)) return { verdict: 'perso' };
+    return { verdict: 'inconnu' };
+  }
+
+  /** Contrôle d'un relevé : soldes et totaux imprimés comparés aux opérations lues.
+   *  ops : opérations lues dans ce relevé (montants signés). */
+  function controleReleve(texte, ops) {
+    const t = sansAccents(String(texte || '')).toUpperCase().replace(/\s+/g, ' ');
+    const MT = '(-?\\d{1,3}(?:[ .]\\d{3})*,\\d{2}|-?\\d+,\\d{2})';
+    const soldes = [];
+    const reS = new RegExp('(ANCIEN |NOUVEAU )?SOLDE (CREDITEUR|DEBITEUR)\\s*(?:AU|EN DATE DU|AU :)?\\s*:?\\s*(\\d{1,2}[\\/.]\\d{1,2}[\\/.]\\d{2,4})\\s+' + MT, 'g');
+    let m;
+    while ((m = reS.exec(t))) { const v = montant(m[4]); if (!isNaN(v)) soldes.push({ type: (m[1] || '').trim(), v: m[2] === 'DEBITEUR' ? -Math.abs(v) : Math.abs(v) }); }
+    const totaux = [];
+    const reT = new RegExp('TOTAL DES (?:MOUVEMENTS|OPERATIONS)\\s+' + MT + '\\s+' + MT, 'g');
+    while ((m = reT.exec(t))) { const d = montant(m[1]), c = montant(m[2]); if (!isNaN(d) && !isNaN(c)) totaux.push({ d: Math.abs(d), c: Math.abs(c) }); }
+    const lusDeb = r2(-(ops || []).filter(o => o.amount < 0).reduce((x, o) => x + o.amount, 0));
+    const lusCred = r2((ops || []).filter(o => o.amount > 0).reduce((x, o) => x + o.amount, 0));
+    const res = { lusDeb, lusCred, n: (ops || []).length };
+    if (totaux.length) { res.totDeb = r2(totaux.reduce((x, y) => x + y.d, 0)); res.totCred = r2(totaux.reduce((x, y) => x + y.c, 0)); }
+    const anc = soldes.filter(x => x.type === 'ANCIEN'), nou = soldes.filter(x => x.type === 'NOUVEAU');
+    if (anc.length && nou.length) { res.soldeDebut = r2(anc.reduce((x, y) => x + y.v, 0)); res.soldeFin = r2(nou.reduce((x, y) => x + y.v, 0)); }
+    else if (soldes.length >= 2) { res.soldeDebut = soldes[0].v; res.soldeFin = soldes[soldes.length - 1].v; }
+    if (res.totDeb != null) { res.ecartDeb = r2(res.totDeb - lusDeb); res.ecartCred = r2(res.totCred - lusCred); }
+    if (res.soldeDebut != null) res.ecartSolde = r2(res.soldeFin - (res.soldeDebut + lusCred - lusDeb));
+    const ecarts = [res.ecartDeb, res.ecartCred, res.ecartSolde].filter(x => x != null);
+    res.verifiable = ecarts.length > 0;
+    res.ok = res.verifiable && ecarts.every(x => Math.abs(x) < 0.02);
+    return res;
+  }
+
   // ------------------------------------------------------------------ nombres et dates
   function montant(txt) {
     if (txt == null) return NaN;
@@ -1603,7 +1649,7 @@
   const API = {
     GROUPES_DEP, parGroupes, suiviPrelevements, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, estRecapFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
-    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, normCompte, estPaymed, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, normCompte, appartenance, controleReleve, NOM_AUTRE, estPaymed, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };

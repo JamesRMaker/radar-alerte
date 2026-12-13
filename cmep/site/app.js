@@ -51,6 +51,7 @@
     const nn = nommerAssurances();
     if (nn) enregistrer();
     normaliserComptes();
+    reperageDocsAutre();
     rangerRCM();
     corrigerPaymed();
   }
@@ -466,8 +467,12 @@
       const nM = manq.reduce((x, c) => x + c.manquants.length, 0);
       al.push(`<button class="alerte" id="aReleves"><span class="ico">🏦</span><span><b>${nM} relevé${nM > 1 ? 's' : ''} manquant${nM > 1 ? 's' : ''}</b><br><span class="petit">${manq.map(c => esc(nomCompte(c.compte)) + ' : ' + c.manquants.slice(0, 4).map(nomMois).join(', ') + (c.manquants.length > 4 ? '…' : '')).join(' · ')}</span></span></button>`);
     }
+    const docsAutre = D.docs.filter(d => d.autre && !d.verifie);
+    if (docsAutre.length) al.push(`<button class="alerte" id="aDocsAutre"><span class="ico">🚫</span><span><b>${docsAutre.length} document${docsAutre.length > 1 ? 's' : ''} de la ${esc(L.NOM_AUTRE)} ?</b><br><span class="petit">Le nom de l'autre société y figure, pas celui de ${esc(D.reglages.societe)}. Touchez pour garder ou supprimer.</span></span></button>`);
+    const ecartsRel = (D.releves || []).filter(p => p.controle && p.controle.verifiable && !p.controle.ok && !p.ecartVu);
+    if (ecartsRel.length) al.push(`<button class="alerte" id="aEcarts"><span class="ico">🧮</span><span><b>${ecartsRel.length} relevé${ecartsRel.length > 1 ? 's' : ''} avec un écart</b><br><span class="petit">Les opérations lues ne correspondent pas aux totaux imprimés sur le relevé.</span></span></button>`);
     const sIS = alerteSeuilIS();
-    if (sIS) al.push(`<button class="alerte${sIS.depasse ? '' : ''}" id="aSeuilIS"><span class="ico">${sIS.depasse ? '🔴' : '⚠️'}</span><span><b>${sIS.depasse ? 'Bénéfice au-dessus' : 'Bénéfice proche'} du plafond de l'IS à 15 % (${eur0(sIS.seuil)})</b><br><span class="petit">Bénéfice estimé ${eur0(sIS.base)}${Math.abs(sIS.projete - sIS.base) > 1 ? `, environ ${eur0(sIS.projete)} en fin d'exercice au rythme actuel` : ''}. ${sIS.depasse ? `${eur0(sIS.base - sIS.seuil)} dépassent déjà le seuil : ils sont taxés à 25 % au lieu de 15 %.` : `Il reste ${eur0(sIS.seuil - sIS.base)} avant le seuil : au-delà, chaque euro de bénéfice est taxé à 25 % au lieu de 15 %.`} À voir avec le comptable avant la clôture.</span></span></button>`);
+    if (sIS) al.push(`<button class="alerte${sIS.depasse ? '' : ''}" id="aSeuilIS"><span class="ico">${sIS.depasse ? '🔴' : '⚠️'}</span><span><b>Résultat ${sIS.depasse ? 'au-dessus' : 'proche'} du plafond de l'IS à 15 % (${eur0(sIS.seuil)})</b><br><span class="petit">Résultat fiscal estimé de l'exercice ${eur0(sIS.base)}${Math.abs(sIS.projete - sIS.base) > 1 ? `, environ ${eur0(sIS.projete)} en fin d'exercice au rythme actuel` : ''}. ${sIS.depasse ? `${eur0(sIS.base - sIS.seuil)} dépassent déjà le seuil : ils sont taxés à 25 % au lieu de 15 %.` : `Il reste ${eur0(sIS.seuil - sIS.base)} avant le seuil : au-delà, chaque euro de résultat est taxé à 25 % au lieu de 15 %.`} À voir avec le comptable avant la clôture.</span></span></button>`);
     const suivi = alertesPrelevements();
     if (suivi.length) {
       const nA = suivi.filter(x => x.type === 'absence').length, nH = suivi.length - nA;
@@ -526,6 +531,8 @@
     m.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => aller('operations', { f: 'toutes', q: '', cle: '', cat: b.dataset.cat, nom: b.dataset.nom || '' }));
     const bs = $('#aSuivi'); if (bs) bs.onclick = feuilleSuivi;
     const bsi = $('#aSeuilIS'); if (bsi) bsi.onclick = () => aller('fiscalite');
+    const bda = $('#aDocsAutre'); if (bda) bda.onclick = feuilleDocsAutre;
+    const bec = $('#aEcarts'); if (bec) bec.onclick = feuilleReleves;
     const brl = $('#aReleves'); if (brl) brl.onclick = feuilleReleves;
     m.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
       const g = b.dataset.go;
@@ -578,6 +585,18 @@
   // ------------------------------------------------------------------ relevés manquants
   function couverture() { D.relevesOk = D.relevesOk || {}; return L.couvertureReleves(D.ops, D.releves, auj(), D.relevesOk); }
   const nomCompte = c => c ? 'Compte …' + c.replace(/\D/g, '').slice(-5) : 'Compte (numéro non lu)';
+  /** Résultat du contrôle de cohérence d'un relevé (totaux et soldes imprimés ↔ opérations lues). */
+  function texteControle(p) {
+    const c = p.controle; if (!c) return '';
+    const qui = (p.nom ? '« ' + esc(p.nom) + ' » ' : '') + (p.compte ? '(…' + esc(p.compte.slice(-5)) + ')' : '');
+    if (!c.verifiable) return `<p class="petit">❔ ${qui} : totaux du relevé non trouvés, contrôle impossible. Lu : ${eur(c.lusDeb)} de débits, ${eur(c.lusCred)} de crédits.</p>`;
+    if (c.ok) return `<p class="petit vert">✅ ${qui} : conforme au relevé — débits ${eur(c.lusDeb)}, crédits ${eur(c.lusCred)}${c.soldeFin != null ? `, solde final ${eur(c.soldeFin)}` : ''}.</p>`;
+    const l = [];
+    if (c.ecartDeb != null && Math.abs(c.ecartDeb) >= 0.02) l.push(`débits lus ${eur(c.lusDeb)} au lieu de ${eur(c.totDeb)} (écart ${eur(c.ecartDeb)})`);
+    if (c.ecartCred != null && Math.abs(c.ecartCred) >= 0.02) l.push(`crédits lus ${eur(c.lusCred)} au lieu de ${eur(c.totCred)} (écart ${eur(c.ecartCred)})`);
+    if (c.ecartSolde != null && Math.abs(c.ecartSolde) >= 0.02) l.push(`solde de départ + crédits − débits ≠ solde final (écart ${eur(c.ecartSolde)})`);
+    return `<p class="petit rouge">⚠️ ${qui} : ${l.join(' ; ')}. Une ligne a pu être mal lue ou oubliée : comparez avec le relevé.</p>`;
+  }
   function feuilleReleves() {
     const cv = couverture();
     const blocs = cv.map(x => {
@@ -589,6 +608,7 @@
         <div style="display:flex;flex-wrap:wrap;gap:4px">${tous.map(ym => `<span class="puce" style="padding:3px 8px;font-size:12px;${x.manquants.includes(ym) ? 'border-color:#c0392b;color:#c0392b' : ''}">${x.manquants.includes(ym) ? '✗' : '✓'} ${['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][+ym.slice(5, 7) - 1]} ${ym.slice(2, 4)}</span>`).join('')}</div>
         ${x.manquants.length ? `<p class="tres-petit" style="margin-top:8px">Un mois sans aucune opération sur ce compte peut apparaître manquant : touchez-le s'il n'y a pas eu de relevé.</p>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${x.manquants.map(ym => `<button class="btn clair mini" data-ok="${esc(x.compte)}|${ym}">Pas de relevé en ${nomMois(ym)}</button>`).join('')}</div>` : ''}
+        ${(D.releves || []).map((p, i) => ({ p, i })).filter(({ p }) => (p.compte || '') === x.compte && p.controle).sort((a, b) => a.p.debut < b.p.debut ? -1 : 1).map(({ p, i }) => texteControle(p) + (p.controle.verifiable && !p.controle.ok && !p.ecartVu ? `<button class="btn clair mini" data-ecvu="${i}">Écart vérifié, ne plus signaler</button>` : '')).join('')}
         <details style="margin-top:8px"><summary class="petit">🗑️ Supprimer un relevé importé par erreur</summary>
           <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${x.presents.map(ym => `<button class="btn clair mini" data-sup="${esc(x.compte)}|${ym}">${nomMois(ym)}</button>`).join('')}
           <button class="btn clair mini rouge" data-sup="${esc(x.compte)}|*">Tout ce compte</button></div></details></div>`;
@@ -598,6 +618,7 @@
       `<button class="btn plein" id="rImp">Importer des relevés</button>`, f => {
       f.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { D.relevesOk[b.dataset.ok] = true; enregistrer(); dessiner(); feuilleReleves(); });
       f.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => supprimerReleve(b.dataset.sup));
+      f.querySelectorAll('[data-ecvu]').forEach(b => b.onclick = () => { D.releves[+b.dataset.ecvu].ecartVu = true; enregistrer(); dessiner(); feuilleReleves(); });
       f.querySelector('#rImp').onclick = () => { fermer(); importerReleve(); };
     });
   }
@@ -623,6 +644,29 @@
       enregistrer(); dessiner();
       bulle(ops.length + ' opération' + (ops.length > 1 ? 's' : '') + ' supprimée' + (ops.length > 1 ? 's' : ''));
     }, 'Supprimer', true);
+  }
+  /** Documents où figure le nom de l'autre société (et pas celui de celle-ci) : garder ou supprimer. */
+  function feuilleDocsAutre() {
+    const liste = D.docs.filter(d => d.autre && !d.verifie);
+    ouvrir(entete('Documents à vérifier') + `<p class="petit">Le nom de la ${esc(L.NOM_AUTRE)} figure sur ces documents, et pas celui de ${esc(D.reglages.societe)}.</p>` +
+      (liste.length ? liste.map(d => `<div class="carte" style="margin:6px 0"><b>${esc(titreDoc(d))}</b><br><span class="petit">${d.fac && d.fac.date ? dfr(d.fac.date) + ' · ' : ''}${d.fac && d.fac.amount ? eur(d.fac.amount) : ''}</span>
+        <div class="rangee" style="margin-top:6px"><button class="btn clair mini" data-voir="${d.id}">Voir</button><button class="btn clair mini" data-garder="${d.id}">C'est bien ${esc(D.reglages.societe)}</button><button class="btn clair mini rouge" data-suppr="${d.id}">Supprimer</button></div></div>`).join('') : '<p>✅ Plus rien à vérifier.</p>'), f => {
+      f.querySelectorAll('[data-voir]').forEach(b => b.onclick = () => { pile.push(feuilleDocsAutre); feuilleDoc(b.dataset.voir); });
+      f.querySelectorAll('[data-garder]').forEach(b => b.onclick = () => { const d = D.docs.find(x => x.id === b.dataset.garder); if (d) d.verifie = true; enregistrer(); dessiner(); feuilleDocsAutre(); });
+      f.querySelectorAll('[data-suppr]').forEach(b => b.onclick = () => {
+        const id = b.dataset.suppr, d = D.docs.find(x => x.id === id);
+        D.ops.forEach(x => { if (x.docs) x.docs = x.docs.filter(i => i !== id); });
+        D.docs = D.docs.filter(x => x.id !== id);
+        if (A && d && d.file) A.supprimerDocument(d.file);
+        enregistrer(); dessiner(); feuilleDocsAutre();
+      });
+    });
+  }
+  /** Documents déjà importés : repérés une fois (ceux de l'autre société). */
+  function reperageDocsAutre() {
+    if (D.docsAutreVus) return;
+    D.docs.forEach(d => { if (d.text && L.appartenance(d.text, 'doc').verdict === 'autre') d.autre = true; });
+    D.docsAutreVus = true; enregistrer();
   }
   function feuilleSuivi() {
     const liste = alertesPrelevements();
@@ -1262,6 +1306,7 @@
     if (L.estRecapFree({ fac, text: texte })) { if (A) A.supprimerDocument(info.file); lot.recaps = (lot.recaps || 0) + 1; return; }
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: texte.slice(0, 20000), fac, dossier: lot.dossier, lot: info.zip || '' };
     D.docs.push(d);
+    if (L.appartenance(texte, 'doc').verdict === 'autre') d.autre = true;
     if (comptesAnnuels(d, info)) { if (d.comptes) lot.comptes = (lot.comptes || 0) + 1; enregistrer(); return; }
     if (lot.dossier === 'facture') {
       const c = L.correspondances(D.ops, fac);
@@ -1338,6 +1383,7 @@
     }
     const d = { id: uid(), file: info.file, name: info.name, mime: info.mime, added: new Date().toISOString(), text: (info.text || '').slice(0, 20000), fac, dossier: opPourDoc ? 'facture' : dossierPourDoc };
     D.docs.push(d);
+    if (L.appartenance(info.text || '', 'doc').verdict === 'autre') { d.autre = true; setTimeout(() => bulle('⚠️ Ce document semble concerner la ' + L.NOM_AUTRE + ' : vérifiez-le (alerte sur l\'accueil)', 6000), 800); }
     if (comptesAnnuels(d, info)) {
       enregistrer(); pile.length = 0; fermer();
       if (!d.comptes) { filtreDocs = 'admin'; aller('documents'); bulle(d.titre + ' rangée dans Administratif'); return; }
@@ -1485,8 +1531,38 @@
   }
 
   function onReleve(nom, texte) { onReleves([{ nom, texte }]); }
-  function onReleves(liste) {
+  const texteFichier = f => { try { return f.pdf ? JSON.parse(f.pdf).map(m => m.t).join(' ') : (f.texte || ''); } catch (e) { return f.texte || ''; } };
+  /** Avant d'importer : chaque relevé doit être au nom de la société (ou d'un compte déjà connu). */
+  function verifierReleves(liste) {
+    const connus = new Set(D.ops.map(o => o.compte).filter(Boolean));
+    const doutes = [];
+    (liste || []).forEach(f => {
+      const tx = texteFichier(f);
+      const c = L.compteDe(tx);
+      if (c && connus.has(c)) return;
+      const a = L.appartenance(tx, 'releve');
+      if (a.verdict !== 'ok') doutes.push({ f, a });
+    });
+    return doutes;
+  }
+  function onReleves(liste, force) {
     $('#lecture').hidden = true;
+    if (!force) {
+      const doutes = verifierReleves(liste);
+      if (doutes.length) {
+        const pourquoi = a => a.verdict === 'autre' ? `au nom de la <b>${esc(a.detail)}</b>` : a.verdict === 'perso' ? `<b>compte d'un particulier</b> (compte personnel ?)` : `le nom de la société <b>n'apparaît pas</b> dans l'en-tête`;
+        const bons = liste.filter(f => !doutes.some(x => x.f === f));
+        ouvrir(entete('Relevé à vérifier') + `<p>${doutes.length > 1 ? 'Ces relevés ne semblent pas' : 'Ce relevé ne semble pas'} appartenir à <b>${esc(D.reglages.societe)}</b> :</p>
+          ${doutes.map(x => `<div class="carte" style="margin:6px 0">⚠️ « ${esc(x.f.nom || 'relevé')} » : ${pourquoi(x.a)}.</div>`).join('')}
+          <p class="petit">Un relevé d'une autre société ou d'un compte personnel fausserait les recettes, les dépenses et l'impôt.</p>
+          <button class="btn plein" id="rvNon">${bons.length ? `Ne pas les importer (importer les ${bons.length} autres)` : 'Ne pas importer'}</button>
+          <button class="btn clair plein" id="rvOui" style="margin-top:8px">Importer quand même</button>`, fs => {
+          fs.querySelector('#rvNon').onclick = () => { fermer(); if (bons.length) onReleves(bons, true); else bulle('Relevé non importé'); };
+          fs.querySelector('#rvOui').onclick = () => { fermer(); onReleves(liste, true); };
+        });
+        return;
+      }
+    }
     let lues = [];
     const ratés = [];
     const periodesLues = [];
@@ -1498,7 +1574,7 @@
         else if (f.texte) ops = L.lireReleve(f.nom, f.texte);
         const compte = L.compteDe(texte);
         if (compte) ops.forEach(o => { o.compte = compte; });
-        if (ops.length) { const ds = ops.map(o => o.date).sort(); periodesLues.push({ compte: compte || '', debut: ds[0], fin: ds[ds.length - 1] }); }
+        if (ops.length) { const ds = ops.map(o => o.date).sort(); periodesLues.push({ compte: compte || '', debut: ds[0], fin: ds[ds.length - 1], nom: f.nom || '', _ops: ops, _texte: texte }); }
       } catch (e) { ops = []; }
       if (ops.length) lues = lues.concat(ops);
       else ratés.push(f);
@@ -1511,6 +1587,8 @@
       return;
     }
     lues.forEach(o => { if (o.amount < 0 && L.toujoursRecette(o.label)) { o.amount = -o.amount; o.sensCorrige = true; } });
+    // contrôle de cohérence : totaux et soldes imprimés sur chaque relevé
+    periodesLues.forEach(p => { p.controle = L.controleReleve(p._texte, p._ops); delete p._ops; delete p._texte; });
     const rap = L.rapprocher(D.ops, lues);
     // opérations renommées avant la version 40 : retrouvées par date, montant et compte (pas de doublon)
     const ren = L.rapprocherRenommees(D.ops, rap.nouvelles);
@@ -1527,7 +1605,7 @@
       D.ops.push(o);
     });
     D.releves = D.releves || [];
-    periodesLues.forEach(p => { if (!D.releves.some(x => x.compte === p.compte && x.debut === p.debut && x.fin === p.fin)) D.releves.push(p); });
+    periodesLues.forEach(p => { const x = D.releves.find(x => x.compte === p.compte && x.debut === p.debut && x.fin === p.fin); if (x) Object.assign(x, p); else D.releves.push(p); });
     // virements entre deux comptes de la société (relevés de plusieurs comptes)
     const paires = L.virementsInternes(D.ops);
     paires.forEach(([x, y]) => { x.cat = 'virement'; y.cat = 'virement'; });
@@ -1541,6 +1619,7 @@
     ouvrir(entete('Relevé importé') + `<div class="carte">
       <p><b>${lues.length}</b> opérations lues (du ${dfr(dates[0])} au ${dfr(dates[dates.length - 1])})${liste.length > 1 ? ` dans ${liste.length - ratés.length} relevé${liste.length - ratés.length > 1 ? 's' : ''}` : ''}.</p>
       ${ratés.length ? `<p class="orange">⚠️ Non lu${ratés.length > 1 ? 's' : ''} : ${ratés.map(f => esc(f.nom)).join(', ')}</p>` : ''}
+      ${periodesLues.map(texteControle).join('')}
       <p class="tres-petit">Vérifiez quelques montants par rapport au relevé : la lecture des PDF${liste.some(f => f.image) ? ' et surtout des images' : ''} dépend de la mise en page de chaque banque.</p>
       <p>✅ <b>${nv.length}</b> nouvelles ajoutées${lues.length - nv.length ? `, ${lues.length - nv.length} déjà présentes ignorées` : ''}.</p>
       ${nv.length ? `<p>🏷️ ${nv.filter(o => o.amount < 0).length} dépenses et ${nv.filter(o => o.amount > 0).length} recettes. ${auto} rangées dans une catégorie précise, les autres dans « Autres dépenses » ou « Autres recettes ».</p>` : ''}
