@@ -57,7 +57,8 @@
     ['virement', ['COMPTE MANDATAIRES', 'TRANSFERT DE COMPTE', 'VIR DE COMPTE']],
   ];
   const REGLES_SOCIETE_DEP = [
-    ['redev_rm', ['MEBROUK', 'RAHMA', 'RHAMA']],
+    // Dr Mebrouk : virements libellés « REDEVANCE ESTH … » (redevance esthétique, cf. compte mandataires R.M du comptable)
+    ['redev_rm', ['MEBROUK', 'RAHMA', 'RHAMA', 'REDEVANCE ESTH', 'REDEVANCE ESTHETIQUE', 'REDEV ESTH', 'REDEVANC ESTH', 'REDEVANCE RM', 'REDEV RM', 'REDEVANCE R M', 'MANDATAIRES R M', 'MANDATAIRE RM']],
     ['redev_cmep', ['GROUPE CMEP', 'GR CMEP', 'GROUPE CM', 'CMEP', 'REDEVANCE SELARL', 'REDEVANCE SELAR', 'AVANCE REDEVANCE', 'SOLDE REDEVANCE', 'REDEVANCE', 'REDEVANC', 'REDEV']],
     ['virement', ['COMPTE MANDATAIRES', 'TRANSFERT DE COMPTE', 'VIR DE COMPTE']],
     ['perso_dep', ['YOUPRICE', 'YOU PRICE']],

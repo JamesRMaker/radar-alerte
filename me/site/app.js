@@ -43,6 +43,22 @@
     const nn = nommerAssurances();
     if (nn) enregistrer();
     rangerRCM();
+    rangerRedevances();
+    // soldes dus au 31/12/2025 selon le comptable (cabinet ASF, 12/03/2026), si pas déjà saisis
+    if (!D.soldes2025 && Array.isArray(D.beneficiaires)) {
+      const S = { redev_cmep: 3462.93, redev_rm: 1060.86 };
+      D.beneficiaires.forEach(b => { if (S[b.cat] && !(+b.soldeInitial) && !b.depuis) { b.soldeInitial = S[b.cat]; b.depuis = '2026-01'; } });
+      D.soldes2025 = true; enregistrer();
+    }
+  }
+  /** Redevances : les virements « REDEVANCE ESTH » vont au Dr Mebrouk, pas au Groupe CMEP (vérifié à chaque ouverture). */
+  function rangerRedevances() {
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel || o.cat !== 'redev_cmep') return;
+      if (L.categoriser(o.label, o.amount, {}) === 'redev_rm') { o.cat = 'redev_rm'; n++; }
+    });
+    if (n) { enregistrer(); setTimeout(() => bulle(n + ' versement' + (n > 1 ? 's' : '') + ' « Redevance esth » rangé' + (n > 1 ? 's' : '') + ' dans Redevances Dr Mebrouk', 5000), 3500); }
   }
   /** Prélèvements DGFIP « RCM » (2777) : impôt retenu sur les dividendes → rangés dans Dividendes (vérifié à chaque ouverture). */
   function rangerRCM() {
