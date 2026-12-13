@@ -33,6 +33,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Clé de signature (mêmes secrets que les autres applis)
         env:
