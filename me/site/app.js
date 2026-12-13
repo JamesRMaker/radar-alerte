@@ -42,6 +42,7 @@
     if (vf.defaits) enregistrer();
     const nn = nommerAssurances();
     if (nn) enregistrer();
+    normaliserComptes();
     rangerRCM();
     rangerRedevances();
     // soldes dus au 31/12/2025 selon le comptable (cabinet ASF, 12/03/2026), si pas déjà saisis
@@ -59,6 +60,14 @@
       if (L.categoriser(o.label, o.amount, {}) === 'redev_rm') { o.cat = 'redev_rm'; n++; }
     });
     if (n) { enregistrer(); setTimeout(() => bulle(n + ' versement' + (n > 1 ? 's' : '') + ' « Redevance esth » rangé' + (n > 1 ? 's' : '') + ' dans Redevances Dr Mebrouk', 5000), 3500); }
+  }
+  /** Un même compte lu tantôt avec l'IBAN, tantôt avec le seul numéro : ramené à un seul numéro (à chaque ouverture). */
+  function normaliserComptes() {
+    let n = 0;
+    D.ops.forEach(o => { if (o.compte) { const c = L.normCompte(o.compte); if (c !== o.compte) { o.compte = c; n++; } } });
+    (D.releves || []).forEach(p => { if (p.compte) { const c = L.normCompte(p.compte); if (c !== p.compte) { p.compte = c; n++; } } });
+    if (D.relevesOk) Object.keys(D.relevesOk).forEach(k => { const i = k.lastIndexOf('|'); const c = L.normCompte(k.slice(0, i)) ; const nk = c + k.slice(i); if (nk !== k) { D.relevesOk[nk] = D.relevesOk[k]; delete D.relevesOk[k]; n++; } });
+    if (n) enregistrer();
   }
   /** Prélèvements DGFIP « RCM » (2777) : impôt retenu sur les dividendes → rangés dans Dividendes (vérifié à chaque ouverture). */
   function rangerRCM() {
@@ -577,14 +586,41 @@
         <p class="petit">Relevés de ${nomMois(x.premier)} à ${nomMois(x.dernier)} · ${x.manquants.length ? `<b class="rouge">${x.manquants.length} manquant${x.manquants.length > 1 ? 's' : ''}</b>` : '<b>aucun manquant</b>'}</p>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${tous.map(ym => `<span class="puce" style="padding:3px 8px;font-size:12px;${x.manquants.includes(ym) ? 'border-color:#c0392b;color:#c0392b' : ''}">${x.manquants.includes(ym) ? '✗' : '✓'} ${['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][+ym.slice(5, 7) - 1]} ${ym.slice(2, 4)}</span>`).join('')}</div>
         ${x.manquants.length ? `<p class="tres-petit" style="margin-top:8px">Un mois sans aucune opération sur ce compte peut apparaître manquant : touchez-le s'il n'y a pas eu de relevé.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:4px">${x.manquants.map(ym => `<button class="btn clair mini" data-ok="${esc(x.compte)}|${ym}">Pas de relevé en ${nomMois(ym)}</button>`).join('')}</div>` : ''}</div>`;
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${x.manquants.map(ym => `<button class="btn clair mini" data-ok="${esc(x.compte)}|${ym}">Pas de relevé en ${nomMois(ym)}</button>`).join('')}</div>` : ''}
+        <details style="margin-top:8px"><summary class="petit">🗑️ Supprimer un relevé importé par erreur</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${x.presents.map(ym => `<button class="btn clair mini" data-sup="${esc(x.compte)}|${ym}">${nomMois(ym)}</button>`).join('')}
+          <button class="btn clair mini rouge" data-sup="${esc(x.compte)}|*">Tout ce compte</button></div></details></div>`;
     }).join('');
     ouvrir(entete('Relevés importés') + `<p class="tres-petit">Mois par mois, les relevés de chaque compte déjà dans l'appli. Le relevé d'un mois est attendu au début du mois suivant.</p>` +
       (cv.length ? blocs : '<p>Aucun relevé importé pour l\'instant.</p>') +
       `<button class="btn plein" id="rImp">Importer des relevés</button>`, f => {
       f.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { D.relevesOk[b.dataset.ok] = true; enregistrer(); dessiner(); feuilleReleves(); });
+      f.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => supprimerReleve(b.dataset.sup));
       f.querySelector('#rImp').onclick = () => { fermer(); importerReleve(); };
     });
+  }
+  /** Supprime les opérations d'un relevé importé par erreur (un mois d'un compte, ou tout le compte), et le relevé s'il a été rangé dans Documents. */
+  function supprimerReleve(cle) {
+    const i = cle.lastIndexOf('|'), compte = cle.slice(0, i), mois = cle.slice(i + 1);
+    const seul = new Set(D.ops.filter(o => o.src === 'releve' && o.compte).map(o => o.compte)).size <= 1;
+    const vise = o => o.src === 'releve' && ((o.compte || '') === compte || (!o.compte && seul)) && (mois === '*' || o.date.slice(0, 7) === mois);
+    const ops = D.ops.filter(vise);
+    const docsReleve = D.docs.filter(d => d.text && L.compteDe(d.text) === compte && (mois === '*' || /RELEVE|EXTRAIT/i.test(L.sansAccents(d.text).slice(0, 3000))));
+    const quoi = (mois === '*' ? 'tous les relevés du ' : 'le relevé de ' + nomMois(mois) + ' du ') + nomCompte(compte);
+    confirmer(`Supprimer ${quoi} ? ${ops.length} opération${ops.length > 1 ? 's' : ''} ser${ops.length > 1 ? 'ont' : 'a'} effacée${ops.length > 1 ? 's' : ''}${docsReleve.length && mois === '*' ? `, ainsi que ${docsReleve.length} relevé${docsReleve.length > 1 ? 's' : ''} rangé${docsReleve.length > 1 ? 's' : ''} dans Documents` : ''}. Les factures rattachées restent dans Documents.`, () => {
+      const ids = new Set(ops.map(o => o.id));
+      D.ops = D.ops.filter(o => !ids.has(o.id));
+      D.releves = (D.releves || []).filter(p => !((p.compte || '') === compte && (mois === '*' || (p.debut.slice(0, 7) <= mois && p.fin.slice(0, 7) >= mois))));
+      if (mois === '*') {
+        Object.keys(D.relevesOk || {}).forEach(k => { if (k.startsWith(compte + '|')) delete D.relevesOk[k]; });
+        const dIds = new Set(docsReleve.map(d => d.id));
+        docsReleve.forEach(d => { if (A && d.file) A.supprimerDocument(d.file); });
+        D.docs = D.docs.filter(d => !dIds.has(d.id));
+        D.ops.forEach(o => { if (o.docs) o.docs = o.docs.filter(id => !dIds.has(id)); });
+      }
+      enregistrer(); dessiner();
+      bulle(ops.length + ' opération' + (ops.length > 1 ? 's' : '') + ' supprimée' + (ops.length > 1 ? 's' : ''));
+    }, 'Supprimer', true);
   }
   function feuilleSuivi() {
     const liste = alertesPrelevements();
@@ -1861,6 +1897,7 @@
     let h = `<div class="carte"><h2>Société</h2>
       <label class="champ">Nom<input id="rNom" value="${esc(r.societe)}"></label>
       <label class="champ">Premier mois de l'exercice<select id="rDeb">${NOMS_MOIS.map((n, i) => `<option value="${i + 1}" ${+r.debutExercice === i + 1 ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class="carte"><h2>🏦 Relevés importés</h2><p class="petit">Mois par mois et compte par compte : relevés présents, manquants, et suppression d'un relevé importé par erreur.</p><button class="btn clair plein" id="rReleves">Voir les relevés</button></div>
       <div class="carte"><h2>Pour l'expert-comptable</h2><p class="petit">Un fichier zip avec le tableau de toutes les opérations (lisible dans Excel) et les factures renommées « date_libellé_montant ».</p>
       <label class="champ">Exercice<select id="rEx">${liste.map(a => `<option value="${a}" ${a === exercice ? 'selected' : ''}>${libExercice(a)}</option>`).join('')}</select></label>
       <button class="btn or plein" id="rExport">📤 Envoyer le dossier comptable</button></div>
@@ -1878,6 +1915,7 @@
       <div class="carte"><h2>Tout effacer</h2><button class="btn danger plein" id="rEffacer">Effacer toutes les données</button></div>
       <p class="tres-petit" style="text-align:center">ME Gestion · ${D.ops.length} opérations · ${D.ventes.length} factures patients · ${D.docs.length} documents</p>`;
     m.innerHTML = h;
+    { const br = $('#rReleves'); if (br) br.onclick = feuilleReleves; }
     $('#rNom').onchange = e => { r.societe = e.target.value.trim() || 'Ma société'; enregistrer(); majExercices(); };
     $('#rDeb').onchange = e => { r.debutExercice = +e.target.value; enregistrer(); exercice = null; vReglages(m); majExercices(); };
     $('#rExport').onclick = () => {

@@ -207,7 +207,7 @@ eq('rapprocher', [exist[0].amount, rp.corrigees.length, rp.nouvelles.length], [-
 // mêmes remises CB sur deux comptes : pas des doublons
 eq('deux comptes', L.nouvelles([{ date: '2026-11-04', label: 'REMISE CB', amount: 50, compte: 'A' }], [{ date: '2026-11-04', label: 'REMISE CB', amount: 50, compte: 'B' }, { date: '2026-11-04', label: 'REMISE CB', amount: 50, compte: 'A' }]).length, 1);
 eq('recettes identiques gardées', L.nouvelles([], [{ date: '2026-11-04', label: 'REMISE CB', amount: 50 }, { date: '2026-11-04', label: 'REMISE CB', amount: 50 }]).length, 2);
-eq('compte IBAN', [L.compteDe('IBAN : FR76 3006 6100 4100 0105 4300 142 BIC CMCIFRPP'), L.compteDe('Compte n° 00010543001 SELARL')], ['FR7630066100410001054300142', '00010543001']);
+eq('compte IBAN', [L.compteDe('IBAN : FR76 3006 6100 4100 0105 4300 142 BIC CMCIFRPP'), L.compteDe('Compte n° 00010543001 SELARL')], ['00010543001', '00010543001']);
 const vi = L.virementsInternes([{ id: 1, date: '2026-11-03', label: 'VIR SELARL', amount: -800, compte: 'A' }, { id: 2, date: '2026-11-04', label: 'VIR RECU', amount: 800, compte: 'B' }, { id: 3, date: '2026-11-04', label: 'X', amount: 800, compte: 'A' }]);
 eq('virements internes', vi.map(([a, b]) => [a.id, b.id]), [[1, 2]]);
 eq('catégorie Paymed', L.categoriser('VIR SEPA PAYMED FSE', 1500), 'hon_caisse');

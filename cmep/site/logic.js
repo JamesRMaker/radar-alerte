@@ -596,13 +596,22 @@
     return / (REMISE|REM|DEPOT|VERSEMENT|VERST) /.test(L) && / (CHEQUE|CHEQUES|CHQ|CHQS|CB|CARTE|CARTES|ESPECES) /.test(L);
   }
 
+  /** Numéro de compte normalisé : les 11 chiffres du compte, que le relevé donne l'IBAN (FR76 + banque + guichet
+   *  + compte + clé) ou seulement le « compte n° ». Ainsi un même compte n'apparaît jamais deux fois. */
+  function normCompte(c) {
+    const s = String(c || '').replace(/[\s.]/g, '').toUpperCase();
+    if (!s) return '';
+    if (/^FR\d{2}[0-9A-Z]{23}$/.test(s)) return s.slice(14, 25);
+    const d = s.replace(/\D/g, '');
+    return d.length > 11 ? d.slice(-11) : (d || s);
+  }
   /** Numéro de compte d'un relevé (IBAN ou « compte n° »), pour reconnaître les virements entre comptes. */
   function compteDe(texte) {
     const t = sansAccents(String(texte || '')).toUpperCase();
     let m = t.match(/FR\s?\d{2}(?:\s?[0-9A-Z]{4}){5}\s?[0-9A-Z]{1,3}/);
-    if (m) return m[0].replace(/\s/g, '');
+    if (m) return normCompte(m[0]);
     m = t.match(/(?:COMPTE|CPTE|N° DE COMPTE|NUMERO DE COMPTE)[^0-9]{0,20}((?:\d[\s.]?){8,23})/);
-    if (m) return m[1].replace(/[\s.]/g, '');
+    if (m) return normCompte(m[1]);
     return null;
   }
 
@@ -1588,7 +1597,7 @@
   const API = {
     GROUPES_DEP, parGroupes, suiviPrelevements, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, estRecapFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
-    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, normCompte, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
