@@ -1516,6 +1516,8 @@
     const ren = L.rapprocherRenommees(D.ops, rap.nouvelles);
     ren.retrouvees.forEach(x => { const k = L.cle(x.label); if (k && x.nom) D.noms[k + '|' + Math.abs(x.amount).toFixed(2)] = D.noms[k + '|' + Math.abs(x.amount).toFixed(2)] || x.nom; });
     const nv = ren.restantes;
+    // opérations remises dans le sens du relevé : leur catégorie est revue (sauf choix fait à la main)
+    rap.corrigees.forEach(o => { if (!o.manuel) { o.cat = L.categoriser(o.label, o.amount, D.regles); alignerSurCategorie(o); } });
     let auto = 0;
     nv.forEach(o => {
       o.id = uid(); o.docs = []; o.note = ''; o.src = 'releve';

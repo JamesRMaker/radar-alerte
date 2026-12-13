@@ -459,7 +459,10 @@
     let derniere = null;
     lignes.forEach((l, i) => {
       const c = colonnesDe(l);
-      if (c && /date/i.test(sansAccents(l.texte))) { colonnes = c; derniere = null; return; }
+      // en-tête : « Date … Débit Crédit » sur une ligne, ou « Date / valeur » au-dessus de « Libellé des opérations Débit Crédit »
+      // (Crédit Agricole, pages suivantes : le tableau n'est pas au même endroit que sur la 1re page)
+      const prec = lignes[i - 1];
+      if (c && (/date|libelle|operations?/i.test(sansAccents(l.texte)) || (prec && prec.p === l.p && l.y - prec.y < 30 && /date|valeur/i.test(sansAccents(prec.texte))))) { colonnes = c; derniere = null; return; }
       const premier = l.mots[0];
       const rd = premier && premier.t.match(RE_DATE_COURTE);
       const montants = l.mots.filter(m => RE_MONTANT_PDF.test(m.t));

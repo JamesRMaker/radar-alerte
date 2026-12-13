@@ -52,6 +52,7 @@
     if (nn) enregistrer();
     normaliserComptes();
     rangerRCM();
+    corrigerPaymed();
   }
   /** Un même compte lu tantôt avec l'IBAN, tantôt avec le seul numéro : ramené à un seul numéro (à chaque ouverture). */
   function normaliserComptes() {
@@ -60,6 +61,16 @@
     (D.releves || []).forEach(p => { if (p.compte) { const c = L.normCompte(p.compte); if (c !== p.compte) { p.compte = c; n++; } } });
     if (D.relevesOk) Object.keys(D.relevesOk).forEach(k => { const i = k.lastIndexOf('|'); const c = L.normCompte(k.slice(0, i)) ; const nk = c + k.slice(i); if (nk !== k) { D.relevesOk[nk] = D.relevesOk[k]; delete D.relevesOk[k]; n++; } });
     if (n) enregistrer();
+  }
+  /** Paiements Payméd (honoraires CPAM) lus à tort comme des dépenses (page 2 des relevés Crédit Agricole) : remis en recettes. */
+  function corrigerPaymed() {
+    let n = 0;
+    D.ops.forEach(o => {
+      if (o.manuel || o.src !== 'releve' || !L.estPaymed(o.label)) return;
+      if (o.amount < 0 && /PAIUNIQUE|PAIEMENT UNIQUE/.test(L.sansAccents(o.label).toUpperCase())) { o.amount = -o.amount; n++; }
+      if (o.amount > 0 && o.cat !== 'hon_caisse') { o.cat = 'hon_caisse'; alignerSurCategorie(o); n++; }
+    });
+    if (n) { enregistrer(); setTimeout(() => bulle('Honoraires Payméd (CPAM) remis en recettes', 5000), 4000); }
   }
   /** Prélèvements DGFIP « RCM » (2777) : impôt retenu sur les dividendes → rangés dans Dividendes (vérifié à chaque ouverture). */
   function rangerRCM() {
@@ -1486,6 +1497,8 @@
     const ren = L.rapprocherRenommees(D.ops, rap.nouvelles);
     ren.retrouvees.forEach(x => { const k = L.cle(x.label); if (k && x.nom) D.noms[k + '|' + Math.abs(x.amount).toFixed(2)] = D.noms[k + '|' + Math.abs(x.amount).toFixed(2)] || x.nom; });
     const nv = ren.restantes;
+    // opérations remises dans le sens du relevé : leur catégorie est revue (sauf choix fait à la main)
+    rap.corrigees.forEach(o => { if (!o.manuel) { o.cat = L.categoriser(o.label, o.amount, D.regles); alignerSurCategorie(o); } });
     let auto = 0;
     nv.forEach(o => {
       o.id = uid(); o.docs = []; o.note = ''; o.src = 'releve';

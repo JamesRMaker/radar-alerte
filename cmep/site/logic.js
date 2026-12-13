@@ -76,10 +76,12 @@
     ['ancv', ['ANCV', 'CHEQUES VACANCES', 'CHEQUE VACANCES', 'CHEQUES-VACANCES', 'E CHEQUE VACANCES']],
     ['mutuelle', ['MUTUELLE', 'MUTUALITE', 'MUTUELLES', 'HARMONIE', 'MGEN', 'MNH', 'ALAN', 'MALAKOFF HUMANIS', 'AG2R', 'SWISSLIFE SANTE', 'SWISS LIFE SANTE', 'COMPLEMENTAIRE SANTE', 'APRIL SANTE']],
   ];
+  /** Paiement Payméd (honoraires CPAM en tiers payant) : « 771717386-PaiUniquePAYMED-261026… » (mot collé). */
+  function estPaymed(libelle) { return /PAYMED/.test(sansAccents(String(libelle || '')).toUpperCase()); }
   /** Virement « SELARL » (hors Paymed / FSE) : mouvement de trésorerie entre les comptes de la société. */
   function virementSelarl(libelle) {
     const L = mots(libelle);
-    if (/ (PAYMED|FSE|MEBROUK|HELLODOC|PRLV|PRELEVEMENT|CB|CARTE|REMUNERATION|GERANT|GERANCE|DIVIDENDE|DIVIDENDES|SALAIRE) /.test(L)) return false;
+    if (/ (PAYMED|FSE|MEBROUK|HELLODOC|PRLV|PRELEVEMENT|CB|CARTE|REMUNERATION|GERANT|GERANCE|DIVIDENDE|DIVIDENDES|SALAIRE) /.test(L) || estPaymed(libelle)) return false;
     return / (VIR|VIREMENT|VIRT) /.test(L) && / SELARL /.test(L);
   }
 
@@ -88,7 +90,7 @@
   function tresorerieRecue(libelle, montant) {
     if (!(montant > 0)) return false;
     const L = mots(libelle);
-    if (/ (PAYMED|FSE|MEBROUK|HELLODOC|CPAM|REMISE|REM) /.test(L)) return false;
+    if (/ (PAYMED|FSE|MEBROUK|HELLODOC|CPAM|REMISE|REM) /.test(L) || estPaymed(libelle)) return false;
     return / CMEP /.test(L) && / (VIR|VIREMENT|VIRT) /.test(L);
   }
 
@@ -101,6 +103,7 @@
   }
 
   function categorieSociete(libelle, montant) {
+    if (montant > 0 && estPaymed(libelle)) return 'hon_caisse';
     if (estPrelevementDividendes(libelle, montant)) return 'dividendes';
     if (tresorerieRecue(libelle, montant)) return 'treso_rec';
     if (virementSelarl(libelle)) return 'virement';
@@ -481,7 +484,10 @@
     let derniere = null;
     lignes.forEach((l, i) => {
       const c = colonnesDe(l);
-      if (c && /date/i.test(sansAccents(l.texte))) { colonnes = c; derniere = null; return; }
+      // en-tête : « Date … Débit Crédit » sur une ligne, ou « Date / valeur » au-dessus de « Libellé des opérations Débit Crédit »
+      // (Crédit Agricole, pages suivantes : le tableau n'est pas au même endroit que sur la 1re page)
+      const prec = lignes[i - 1];
+      if (c && (/date|libelle|operations?/i.test(sansAccents(l.texte)) || (prec && prec.p === l.p && l.y - prec.y < 30 && /date|valeur/i.test(sansAccents(prec.texte))))) { colonnes = c; derniere = null; return; }
       const premier = l.mots[0];
       const rd = premier && premier.t.match(RE_DATE_COURTE);
       const montants = l.mots.filter(m => RE_MONTANT_PDF.test(m.t));
@@ -1597,7 +1603,7 @@
   const API = {
     GROUPES_DEP, parGroupes, suiviPrelevements, nomTaxe, nomAssureur, nomOrigine, libelleBanque, rapprocherRenommees, lireComptesAnnuels, historiqueComptes,
     categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, estRecapFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
-    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, normCompte, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
+    CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, normCompte, estPaymed, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
     impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
