@@ -1762,7 +1762,8 @@
       const plaf = L.plafondPER(Rref, p.pass);
       const nomsG = ['Dr Stéphanie Beaujouan', 'Dr Xavier Beaujouan'];
       // versements retraite payés par la Selarl cette année, regroupés par contrat et attribués à chaque gérant
-      fp.perSerie = fp.perSerie || {};
+      // attribution de chaque contrat : 1 = Stéphanie, 2 = Xavier, 0 = moitié chacun (contrat qui reçoit les versements des deux)
+      fp.perPart = fp.perPart || {};
       const series = {};
       ops.filter(o => o.cat === 'retraite_ass' && o.amount < 0).forEach(o => {
         const k = (o.nom || L.cle(o.label) || o.label).trim();
@@ -1770,15 +1771,16 @@
         series[k].total += -o.amount; series[k].n++; series[k].texte += ' ' + L.sansAccents((o.nom || '') + ' ' + o.label).toUpperCase();
       });
       const lst = Object.values(series).sort((a, b) => b.total - a.total);
-      lst.forEach((x, i) => {
-        if (fp.perSerie[x.k]) return;
-        fp.perSerie[x.k] = /XAVIER|\bXB\b|X\.? ?BEAUJOUAN|BEAUJOUAN X/.test(x.texte) ? 2 : /STEPHANIE|\bSB\b|S\.? ?BEAUJOUAN|BEAUJOUAN S/.test(x.texte) ? 1 : (i % 2) + 1;
+      lst.forEach(x => {
+        if (fp.perPart[x.k] != null) return;
+        fp.perPart[x.k] = /XAVIER|\bXB\b|X\.? ?BEAUJOUAN|BEAUJOUAN X/.test(x.texte) ? 2 : /STEPHANIE|\bSB\b|S\.? ?BEAUJOUAN|BEAUJOUAN S/.test(x.texte) ? 1 : 0;
       });
       const parG = [0, 0];
-      lst.forEach(x => { parG[(fp.perSerie[x.k] || 1) - 1] += x.total; });
+      lst.forEach(x => { const a = fp.perPart[x.k] || 0; if (a) parG[a - 1] += x.total; else { parG[0] += x.total / 2; parG[1] += x.total / 2; } });
       // versement complémentaire de 10 000 € chacun sur un 3e PER au Crédit Agricole (indiqué le 14/12/2026) : compté s'il n'est pas déjà dans les opérations
       if (!fp.perAutreInit) {
-        [1, 2].forEach(g => { const vu = ops.some(o => o.cat === 'retraite_ass' && Math.abs(Math.abs(o.amount) - 10000) < 1 && (fp.perSerie[(o.nom || L.cle(o.label) || o.label).trim()] || 1) === g); if (!vu) fp['perAutre' + g] = 10000; });
+        const vus = ops.filter(o => o.cat === 'retraite_ass' && Math.abs(Math.abs(o.amount) - 10000) < 1).length;
+        if (vus < 2) { fp.perAutre1 = 10000; fp.perAutre2 = 10000; }
         fp.perAutreInit = true; enregistrer();
       }
       const nG = Math.min(2, nAss);
@@ -1788,8 +1790,8 @@
         <p class="petit">Comme gérant majoritaire, chaque versement sur votre PER est déductible de votre rémunération imposable, dans la limite de <b>10 % de votre revenu professionnel (plafonné à 8 PASS) + 15 % de la part entre 1 et 8 PASS</b>, au minimum 10 % du PASS (PASS 2026 : ${eur0(p.pass)}).</p>
         <p class="petit">Avec la rémunération conseillée de <b>${eur0(Rref)}</b> par gérant, le plafond de chacun est d'environ <b>${eur0(plaf)}</b>.</p>
         <h3>Déjà versé sur l'exercice</h3>
-        ${lst.length ? `<p class="tres-petit">Versements « Assurance retraite (Madelin, PER) » payés par la Selarl, contrat par contrat : choisissez à qui chacun appartient.</p>` + lst.map(x => `<div class="rangee" style="justify-content:space-between;align-items:center;margin:4px 0"><span class="petit">${esc(x.lib)}<br><b>${eur0(x.total)}</b> (${x.n} versement${x.n > 1 ? 's' : ''})</span>
-          <select data-perserie="${esc(x.k)}">${nomsG.slice(0, nG).map((n, g) => `<option value="${g + 1}" ${(fp.perSerie[x.k] || 1) === g + 1 ? 'selected' : ''}>${n.replace('Dr ', '')}</option>`).join('')}</select></div>`).join('') : '<p class="petit">Aucun versement « Assurance retraite » trouvé dans les opérations de l\'exercice.</p>'}
+        ${lst.length ? `<p class="tres-petit">Versements « Assurance retraite (Madelin, PER) » payés par la Selarl, par organisme. Quand un organisme reçoit les versements de vous deux (même montant chacun), choisissez « Moitié chacun ».</p>` + lst.map(x => `<div class="rangee" style="justify-content:space-between;align-items:center;margin:4px 0"><span class="petit">${esc(x.lib)}<br><b>${eur0(x.total)}</b> (${x.n} versement${x.n > 1 ? 's' : ''})</span>
+          <select data-perserie="${esc(x.k)}">${nG > 1 ? `<option value="0" ${!(fp.perPart[x.k]) ? 'selected' : ''}>Moitié chacun</option>` : ''}${nomsG.slice(0, nG).map((n, g) => `<option value="${g + 1}" ${(fp.perPart[x.k] || 0) === g + 1 ? 'selected' : ''}>${n.replace('Dr ', '')}</option>`).join('')}</select></div>`).join('') : '<p class="petit">Aucun versement « Assurance retraite » trouvé dans les opérations de l\'exercice.</p>'}
         ${[0, 1].slice(0, nG).map(g => `<label class="champ">${nomsG[g]} : autres versements PER en 2026, hors des opérations ci-dessus (€)<input data-p="perAutre${g + 1}" inputmode="decimal" value="${+fp['perAutre' + (g + 1)] || ''}" placeholder="0"></label>`).join('')}
         <table class="tab-mini">${restes.map((rest, g) => `<tr><td><b>${nomsG[g]}</b> : déjà versé</td><td>${eur0(deja[g])}</td></tr><tr><td>reste à verser pour atteindre le plafond</td><td><b>${eur0(rest)}</b></td></tr><tr><td class="petit">économie d'impôt sur le revenu (tranche ${p.tmi} %)</td><td class="vert">≈ ${eur0(rest * p.tmi / 100)}</td></tr>`).join('')}</table>
         ${deja.some(d => d > plaf) ? `<p class="petit orange">⚠️ Un versement dépasse le plafond estimé : la part au-dessus ne sera pas déductible cette année (à vérifier avec votre expert-comptable : le plafond dépend de la rémunération réellement déclarée).</p>` : ''}
@@ -1809,7 +1811,7 @@
     m.innerHTML = h;
     const pr = $('#proj'); if (pr) pr.onchange = () => { projeter = pr.checked; vFiscalite(m); };
     const bm = $('#baseM'); bm.onchange = () => { const v = L.montant(bm.value); fp.baseManuelle = isNaN(v) ? 0 : Math.abs(v); enregistrer(); vFiscalite(m); };
-    m.querySelectorAll('[data-perserie]').forEach(el => el.onchange = () => { fp.perSerie = fp.perSerie || {}; fp.perSerie[el.dataset.perserie] = +el.value; enregistrer(); vFiscalite(m); });
+    m.querySelectorAll('[data-perserie]').forEach(el => el.onchange = () => { fp.perPart = fp.perPart || {}; fp.perPart[el.dataset.perserie] = +el.value; enregistrer(); vFiscalite(m); });
     m.querySelectorAll('[data-p]').forEach(el => el.onchange = () => {
       const k = el.dataset.p;
       if (el.type === 'checkbox') fp[k] = el.checked;
