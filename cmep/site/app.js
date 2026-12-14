@@ -1760,13 +1760,39 @@
       // ---- PER de fin d'année
       const Rref = best.R;
       const plaf = L.plafondPER(Rref, p.pass);
-      const deja = [p.perDeja1 || 0, p.perDeja2 || 0].slice(0, Math.min(2, nAss));
+      const nomsG = ['Dr Stéphanie Beaujouan', 'Dr Xavier Beaujouan'];
+      // versements retraite payés par la Selarl cette année, regroupés par contrat et attribués à chaque gérant
+      fp.perSerie = fp.perSerie || {};
+      const series = {};
+      ops.filter(o => o.cat === 'retraite_ass' && o.amount < 0).forEach(o => {
+        const k = (o.nom || L.cle(o.label) || o.label).trim();
+        (series[k] = series[k] || { k, lib: o.nom || o.label, total: 0, n: 0, texte: '' });
+        series[k].total += -o.amount; series[k].n++; series[k].texte += ' ' + L.sansAccents((o.nom || '') + ' ' + o.label).toUpperCase();
+      });
+      const lst = Object.values(series).sort((a, b) => b.total - a.total);
+      lst.forEach((x, i) => {
+        if (fp.perSerie[x.k]) return;
+        fp.perSerie[x.k] = /XAVIER|\bXB\b|X\.? ?BEAUJOUAN|BEAUJOUAN X/.test(x.texte) ? 2 : /STEPHANIE|\bSB\b|S\.? ?BEAUJOUAN|BEAUJOUAN S/.test(x.texte) ? 1 : (i % 2) + 1;
+      });
+      const parG = [0, 0];
+      lst.forEach(x => { parG[(fp.perSerie[x.k] || 1) - 1] += x.total; });
+      // versement complémentaire de 10 000 € chacun sur un 3e PER au Crédit Agricole (indiqué le 14/12/2026) : compté s'il n'est pas déjà dans les opérations
+      if (!fp.perAutreInit) {
+        [1, 2].forEach(g => { const vu = ops.some(o => o.cat === 'retraite_ass' && Math.abs(Math.abs(o.amount) - 10000) < 1 && (fp.perSerie[(o.nom || L.cle(o.label) || o.label).trim()] || 1) === g); if (!vu) fp['perAutre' + g] = 10000; });
+        fp.perAutreInit = true; enregistrer();
+      }
+      const nG = Math.min(2, nAss);
+      const deja = [0, 1].slice(0, nG).map(g => L.r2(parG[g] + (+fp['perAutre' + (g + 1)] || 0)));
       const restes = deja.map(d => Math.max(0, L.r2(plaf - d)));
       h += `<div class="carte"><h2>💰 PER : à verser avant le 31 décembre</h2>
         <p class="petit">Comme gérant majoritaire, chaque versement sur votre PER est déductible de votre rémunération imposable, dans la limite de <b>10 % de votre revenu professionnel (plafonné à 8 PASS) + 15 % de la part entre 1 et 8 PASS</b>, au minimum 10 % du PASS (PASS 2026 : ${eur0(p.pass)}).</p>
         <p class="petit">Avec la rémunération conseillée de <b>${eur0(Rref)}</b> par gérant, le plafond de chacun est d'environ <b>${eur0(plaf)}</b>.</p>
-        ${deja.map((d, i) => `<label class="champ">${nAss > 1 ? (i ? 'Gérant 2' : 'Vous') + ' : ' : ''}déjà versé sur le PER en 2026 (€)<input data-p="perDeja${i + 1}" inputmode="decimal" value="${d || ''}" placeholder="0"></label>`).join('')}
-        <table class="tab-mini">${restes.map((rest, i) => `<tr><td>${nAss > 1 ? (i ? 'Gérant 2' : 'Vous') : 'Vous'} : encore à verser</td><td><b>${eur0(rest)}</b></td></tr><tr><td class="petit">économie d'impôt sur le revenu (tranche ${p.tmi} %)</td><td class="vert">≈ ${eur0(rest * p.tmi / 100)}</td></tr>`).join('')}</table>
+        <h3>Déjà versé sur l'exercice</h3>
+        ${lst.length ? `<p class="tres-petit">Versements « Assurance retraite (Madelin, PER) » payés par la Selarl, contrat par contrat : choisissez à qui chacun appartient.</p>` + lst.map(x => `<div class="rangee" style="justify-content:space-between;align-items:center;margin:4px 0"><span class="petit">${esc(x.lib)}<br><b>${eur0(x.total)}</b> (${x.n} versement${x.n > 1 ? 's' : ''})</span>
+          <select data-perserie="${esc(x.k)}">${nomsG.slice(0, nG).map((n, g) => `<option value="${g + 1}" ${(fp.perSerie[x.k] || 1) === g + 1 ? 'selected' : ''}>${n.replace('Dr ', '')}</option>`).join('')}</select></div>`).join('') : '<p class="petit">Aucun versement « Assurance retraite » trouvé dans les opérations de l\'exercice.</p>'}
+        ${[0, 1].slice(0, nG).map(g => `<label class="champ">${nomsG[g]} : autres versements PER en 2026, hors des opérations ci-dessus (€)<input data-p="perAutre${g + 1}" inputmode="decimal" value="${+fp['perAutre' + (g + 1)] || ''}" placeholder="0"></label>`).join('')}
+        <table class="tab-mini">${restes.map((rest, g) => `<tr><td><b>${nomsG[g]}</b> : déjà versé</td><td>${eur0(deja[g])}</td></tr><tr><td>reste à verser pour atteindre le plafond</td><td><b>${eur0(rest)}</b></td></tr><tr><td class="petit">économie d'impôt sur le revenu (tranche ${p.tmi} %)</td><td class="vert">≈ ${eur0(rest * p.tmi / 100)}</td></tr>`).join('')}</table>
+        ${deja.some(d => d > plaf) ? `<p class="petit orange">⚠️ Un versement dépasse le plafond estimé : la part au-dessus ne sera pas déductible cette année (à vérifier avec votre expert-comptable : le plafond dépend de la rémunération réellement déclarée).</p>` : ''}
         <p class="tres-petit">Le versement doit être <b>encaissé avant le 31 décembre</b> pour compter sur 2026. L'argent est bloqué jusqu'à la retraite (sauf achat de la résidence principale et accidents de la vie), et la sortie est imposée. Le plafond exact dépend de la rémunération réellement versée et déclarée : à confirmer avec votre expert-comptable avant de verser.</p></div>`;
       h += `<div class="carte"><h2>Les règles utilisées</h2><ul class="pistes">
         <li><b>Impôt sur les sociétés</b> : ${p.tauxReduit ? '15 % jusqu\'à 42 500 € de bénéfice, puis ' : ''}25 %.</li>
@@ -1783,6 +1809,7 @@
     m.innerHTML = h;
     const pr = $('#proj'); if (pr) pr.onchange = () => { projeter = pr.checked; vFiscalite(m); };
     const bm = $('#baseM'); bm.onchange = () => { const v = L.montant(bm.value); fp.baseManuelle = isNaN(v) ? 0 : Math.abs(v); enregistrer(); vFiscalite(m); };
+    m.querySelectorAll('[data-perserie]').forEach(el => el.onchange = () => { fp.perSerie = fp.perSerie || {}; fp.perSerie[el.dataset.perserie] = +el.value; enregistrer(); vFiscalite(m); });
     m.querySelectorAll('[data-p]').forEach(el => el.onchange = () => {
       const k = el.dataset.p;
       if (el.type === 'checkbox') fp[k] = el.checked;
