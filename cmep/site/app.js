@@ -339,8 +339,9 @@
   function alerteSeuilIS() {
     const ops = opsExercice(), t = L.totaux(ops);
     const somme = c => -ops.filter(o => o.cat === c).reduce((x, o) => x + o.amount, 0);
-    // comme l'onglet Fiscalité : rémunération, cotisations, IS et dividendes rajoutés ; trésorerie reçue retirée ; dépenses perso et de la SAS non déductibles
-    const base = t.resultat + somme('remu') + somme('cotis') + somme('is') + somme('dividendes') + somme('treso_rec') + somme('perso_dep') + somme('sas_reint');
+    // résultat fiscal estimé : résultat APRÈS rémunération des gérants et cotisations (charges déductibles),
+    // + IS et dividendes (pas des charges) + dépenses non déductibles (perso, SAS) − trésorerie reçue (pas une recette imposable)
+    const base = t.resultat + somme('is') + somme('dividendes') + somme('treso_rec') + somme('perso_dep') + somme('sas_reint');
     const p = Object.assign({}, L.PARAMS_DEFAUT, D.reglages.fisc || {}), seuil12 = +p.seuilReduit || 42500, reduit = p.tauxReduit !== false;
     if (!reduit || !ops.length) return null;
     const [a, b] = periode();
