@@ -1744,6 +1744,30 @@
         <circle cx="${X(Math.max(0, ib))}" cy="${Y(best.net)}" r="5" fill="#C9A24A"/>
         <text x="10" y="146" font-size="10" fill="#6B7280">0 € de rémunération</text><text x="310" y="146" font-size="10" fill="#6B7280" text-anchor="end">tout en rémunération</text></svg>`;
       h += `</div>`;
+      // ---- pourquoi la répartition conseillée (souvent sans IS)
+      const rd = L.rendementEuro(p);
+      const sansIS = best.benef < 1;
+      h += `<div class="carte"><h2>Pourquoi cette répartition ?</h2>
+        <p class="petit">Pour chaque euro de résultat de la société, voici ce qui arrive dans votre poche selon le chemin (avec vos hypothèses : cotisations ${p.tns} %, tranche d'impôt ${p.tmi} %) :</p>
+        <table class="tab-mini"><tr><td>En <b>rémunération</b> de gérant (déductible : pas d'IS)</td><td><b>${Math.round(rd.remuneration * 100)} cts</b></td></tr>
+        <tr><td>En <b>dividendes</b> jusqu'au seuil des 10 % (IS ${p.tauxReduit ? p.tauxReduitVal : p.tauxNormal} % puis flat tax ${p.pfu} %)</td><td><b>${Math.round(rd.divSousSeuil * 100)} cts</b></td></tr>
+        <tr><td>En <b>dividendes au-delà</b> du seuil (IS, puis cotisations sociales + 12,8 %)</td><td><b>${Math.round(rd.divAuDela * 100)} cts</b></td></tr></table>
+        <p class="petit">${sansIS
+          ? `La répartition conseillée verse <b>tout le résultat en rémunération</b>. La rémunération des gérants est une charge déductible : il ne reste donc pas de bénéfice, donc <b>pas d'IS</b>. L'IS n'est pas « neutralisé » par une astuce : c'est simplement le chemin qui rapporte le plus ici, parce que ${best.seuil > 0 ? `vos dividendes au-delà de ${eur0(best.seuil)} (10 % du capital, des primes et du compte courant)` : `vos dividendes (seuil des 10 % à 0 € : capital, primes et compte courant non renseignés)`} supporteraient les cotisations sociales <b>en plus</b> de l'IS.`
+          : `La répartition conseillée garde ${eur0(best.benef)} de bénéfice : l'IS (${eur0(best.is)}) puis les dividendes rapportent plus que la rémunération pour cette part.`}</p>
+        <p class="petit">⚠️ Le calcul est très sensible à la <b>tranche d'impôt</b> : à 41 %, l'euro de rémunération ne rapporte plus que ${Math.round(L.rendementEuro(Object.assign({}, p, { tmi: 41 })).remuneration * 100)} cts et les dividendes peuvent redevenir plus intéressants. Vérifiez votre tranche sur votre avis d'impôt, et renseignez capital, primes et compte courant dans les hypothèses.</p></div>`;
+
+      // ---- PER de fin d'année
+      const Rref = best.R;
+      const plaf = L.plafondPER(Rref, p.pass);
+      const deja = [p.perDeja1 || 0, p.perDeja2 || 0].slice(0, Math.min(2, nAss));
+      const restes = deja.map(d => Math.max(0, L.r2(plaf - d)));
+      h += `<div class="carte"><h2>💰 PER : à verser avant le 31 décembre</h2>
+        <p class="petit">Comme gérant majoritaire, chaque versement sur votre PER est déductible de votre rémunération imposable, dans la limite de <b>10 % de votre revenu professionnel (plafonné à 8 PASS) + 15 % de la part entre 1 et 8 PASS</b>, au minimum 10 % du PASS (PASS 2026 : ${eur0(p.pass)}).</p>
+        <p class="petit">Avec la rémunération conseillée de <b>${eur0(Rref)}</b> par gérant, le plafond de chacun est d'environ <b>${eur0(plaf)}</b>.</p>
+        ${deja.map((d, i) => `<label class="champ">${nAss > 1 ? (i ? 'Gérant 2' : 'Vous') + ' : ' : ''}déjà versé sur le PER en 2026 (€)<input data-p="perDeja${i + 1}" inputmode="decimal" value="${d || ''}" placeholder="0"></label>`).join('')}
+        <table class="tab-mini">${restes.map((rest, i) => `<tr><td>${nAss > 1 ? (i ? 'Gérant 2' : 'Vous') : 'Vous'} : encore à verser</td><td><b>${eur0(rest)}</b></td></tr><tr><td class="petit">économie d'impôt sur le revenu (tranche ${p.tmi} %)</td><td class="vert">≈ ${eur0(rest * p.tmi / 100)}</td></tr>`).join('')}</table>
+        <p class="tres-petit">Le versement doit être <b>encaissé avant le 31 décembre</b> pour compter sur 2026. L'argent est bloqué jusqu'à la retraite (sauf achat de la résidence principale et accidents de la vie), et la sortie est imposée. Le plafond exact dépend de la rémunération réellement versée et déclarée : à confirmer avec votre expert-comptable avant de verser.</p></div>`;
       h += `<div class="carte"><h2>Les règles utilisées</h2><ul class="pistes">
         <li><b>Impôt sur les sociétés</b> : ${p.tauxReduit ? '15 % jusqu\'à 42 500 € de bénéfice, puis ' : ''}25 %.</li>
         <li><b>Dividendes</b> : flat tax de 31,4 % (12,8 % d'impôt + 18,6 % de prélèvements sociaux) en 2026.</li>

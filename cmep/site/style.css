@@ -181,3 +181,6 @@ details.groupe .sous .cat-ligne .h { font-size: 13px; }
 .sous-noms { margin: -2px 0 8px 16px; padding-left: 8px; border-left: 2px dashed var(--ligne); }
 .nom-ligne { display: block; width: 100%; border: 0; background: none; padding: 0; text-align: left; margin: 5px 0; }
 .nom-ligne .h { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--gris); }
+.tab-mini { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13.5px; }
+.tab-mini td { padding: 5px 2px; border-bottom: 1px solid #E5E7EB; vertical-align: top; }
+.tab-mini td:last-child { text-align: right; white-space: nowrap; padding-left: 8px; }

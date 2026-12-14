@@ -1227,7 +1227,26 @@
     associes: 2,           // nombre d'associés gérants (rémunérés à parts égales)
     parts: 0,              // part du capital de l'associé (0 = parts égales)
     distribue: 100,        // part du bénéfice après impôt versée en dividendes
+    pass: 48060,           // plafond annuel de la Sécurité sociale 2026
+    perDeja1: 0, perDeja2: 0,   // versements PER déjà faits cette année (gérant 1, gérant 2)
   };
+
+  /** Plafond de déduction d'un PER pour un gérant majoritaire (TNS, art. 154 bis du CGI) :
+   *  10 % du revenu professionnel dans la limite de 8 PASS + 15 % de la part comprise entre 1 et 8 PASS ; au minimum 10 % du PASS. */
+  function plafondPER(revenu, pass) {
+    const P = pass || 48060, r = Math.max(0, Math.min(revenu || 0, 8 * P));
+    return r2(Math.max(0.10 * P, 0.10 * r + 0.15 * Math.max(0, r - P)));
+  }
+  /** Ce que rapporte 1 € de résultat de la société selon le chemin choisi (pour expliquer la comparaison). */
+  function rendementEuro(p) {
+    const t = p.tns / 100, tmi = p.tmi / 100;
+    const isTaux = (p.tauxReduit ? p.tauxReduitVal : p.tauxNormal) / 100;
+    return {
+      remuneration: r2(100 * (1 / (1 + t)) * (1 - 0.9 * tmi)) / 100,
+      divSousSeuil: r2(100 * (1 - isTaux) * (1 - p.pfu / 100)) / 100,
+      divAuDela: r2(100 * (1 - isTaux) * (1 - t / (1 + t) - p.pfuIR / 100)) / 100,
+    };
+  }
 
   function impotSocietes(benef, p) {
     if (benef <= 0) return 0;
@@ -1651,7 +1670,7 @@
     categorieContrat, lieeAuContrat, GROUPES_FREE, groupesFree, freeMalRapproches, nettoyerFree, estDocFree, estRecapFree, rapprocherFree, correspondancesGroupe, affecter, doublons, comptesLignes, couvertes, groupesPartiels, libelleDe,
     CATS, CAT, cle, categoriser, categorieSociete, estPrelevementDividendes, couvertureReleves, normCompte, appartenance, controleReleve, NOM_AUTRE, estPaymed, virementSelarl, tresorerieRecue, toujoursRecette, rapprocher, compteDe, virementsInternes, montant, date, lireReleve, lireRelevePDF, lireCSV, lireOFX, lireQIF, nouvelles, signature,
     lireFacture, correspondances, exerciceDe, bornes, typeOp, totaux, analyser, simuler, scenario,
-    impotSocietes, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
+    impotSocietes, plafondPER, rendementEuro, PARAMS_DEFAUT, csvComptable, euros, sansAccents, r2, SANS_PIECE_OK,
   };
   if (typeof module !== 'undefined') module.exports = API; else root.L = API;
 })(this);
